@@ -333,7 +333,7 @@ export async function POST(request: Request) {
     }
 
     // Validar detalles.
-    let details: {
+    const details: {
       last4?: string | null;
       creditLimitMinor?: number | null;
       cutoffDay?: number | null;

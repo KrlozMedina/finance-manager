@@ -129,9 +129,6 @@ export function convertMinorUnits(
     throw new Error("La tasa de cambio debe ser mayor que cero.");
   }
 
-  const fromExponent = getCurrencyExponent(fromCurrency);
-  const toExponent = getCurrencyExponent(toCurrency);
-
   const precision = 12;
   const rateScaled = BigInt(
     Math.round(exchangeRate * 10 ** precision)

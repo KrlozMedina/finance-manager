@@ -20,7 +20,13 @@ const DETAIL_FIELDS = [
   "paymentDay",
 ] as const;
 
-const serializeAccount = (account: any) => ({
+type SerializableAccount = {
+  _id: mongoose.Types.ObjectId;
+  workspaceId: mongoose.Types.ObjectId;
+  createdBy: mongoose.Types.ObjectId;
+};
+
+const serializeAccount = <T extends SerializableAccount>(account: T) => ({
   ...account,
   id: account._id.toString(),
   workspaceId: account.workspaceId.toString(),

@@ -1,0 +1,228 @@
+.card,
+.cardButton {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1.15rem;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: var(--radius-lg, 14px);
+  background: var(--surface, #fff);
+  color: var(--text-primary, #171717);
+  text-align: left;
+}
+
+.cardButton {
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+
+  &:hover {
+    border-color: var(--color-primary, #2563eb);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 7%);
+    transform: translateY(-2px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary, #2563eb);
+    outline-offset: 3px;
+  }
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.icon {
+  display: grid;
+  width: 2.7rem;
+  height: 2.7rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: var(--surface-secondary, #f3f4f6);
+  color: var(--color-primary, #2563eb);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.nameGroup {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.15rem;
+
+  h3 {
+    overflow: hidden;
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.type,
+.institution {
+  color: var(--text-secondary, #737373);
+  font-size: 0.75rem;
+}
+
+.institution {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visibility {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.shared {
+  background: var(--surface-secondary, #f3f4f6);
+  color: var(--text-secondary, #525252);
+}
+
+.private {
+  background: var(--color-info-bg, #eff6ff);
+  color: var(--color-info, #1d4ed8);
+}
+
+.balance {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.25rem;
+}
+
+.balanceLabel,
+.creditDetails span {
+  color: var(--text-secondary, #737373);
+  font-size: 0.75rem;
+}
+
+.balance strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(1.2rem, 3vw, 1.55rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset {
+  color: var(--text-primary, #171717);
+}
+
+.liability {
+  color: var(--color-danger, #b91c1c);
+}
+
+.creditDetails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-secondary, #f9fafb);
+
+  div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  strong {
+    overflow-wrap: anywhere;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  color: var(--text-secondary, #737373);
+  font-size: 0.72rem;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  color: var(--text-secondary, #737373);
+  font-size: 0.72rem;
+}
+
+.active {
+  color: var(--color-success, #15803d);
+  font-weight: 600;
+}
+
+.archived {
+  color: var(--text-secondary, #737373);
+  font-weight: 600;
+}
+
+.creditPositive {
+  color: #16a34a;
+}
+
+@media (max-width: 420px) {
+  .card,
+  .cardButton {
+    padding: 0.9rem;
+  }
+
+  .top {
+    flex-direction: column;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: .6rem;
+  padding-top: .25rem;
+
+  button {
+    min-height: 2.35rem;
+    padding: .5rem .8rem;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    color: var(--text-primary, #171717);
+    font: inherit;
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button:hover { border-color: var(--color-primary, #2563eb); }
+}
+
+.actions .archiveButton {
+  margin-left: auto;
+  color: var(--color-danger, #b91c1c);
+}

@@ -273,11 +273,3 @@ export async function POST(request: Request) {
     );
   }
 }
-
-
-interface UpdateCategoryBody {
-  name?: string;
-  icon?: string;
-  color?: string;
-  status?: "active" | "archived";
-}

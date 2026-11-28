@@ -75,20 +75,29 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
           <span className={styles.sectionLabel}>GESTIÓN</span>
 
-          <div className={styles.navItemDisabled} title="Cuentas">
+          <Link
+            href="/accounts"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              pathname === "/accounts" ? styles.active : ""
+            }`}
+            title="Cuentas"
+          >
             <span className={styles.navIcon}>▣</span>
             <span className={styles.navLabel}>Cuentas</span>
-            <span className={styles.comingSoon}>Próximo</span>
-          </div>
+          </Link>
 
-          <div
-            className={styles.navItemDisabled}
+          <Link
+            href="/transactions"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              pathname.startsWith("/transactions") ? styles.active : ""
+            }`}
             title="Movimientos"
           >
             <span className={styles.navIcon}>⇄</span>
             <span className={styles.navLabel}>Movimientos</span>
-            <span className={styles.comingSoon}>Próximo</span>
-          </div>
+          </Link>
 
           <div
             className={styles.navItemDisabled}

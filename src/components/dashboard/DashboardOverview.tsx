@@ -74,22 +74,15 @@ function formatPercentage(value: number): string {
 }
 
 export default function DashboardOverview() {
-  const { activeWorkspace, isLoading: workspaceLoading } =
-    useWorkspace();
+  const { activeWorkspace, isLoading: workspaceLoading } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (workspaceLoading) return;
-
-    if (!activeWorkspace) {
-      setSummary(null);
-      setError("No hay un workspace activo.");
-      setIsLoading(false);
-      return;
-    }
+    if (workspaceLoading || !workspaceId) return;
 
     const controller = new AbortController();
 
@@ -137,9 +130,26 @@ export default function DashboardOverview() {
     void loadSummary();
 
     return () => controller.abort();
-  }, [activeWorkspace?.id, workspaceLoading]);
+  }, [workspaceId, workspaceLoading]);
 
-  if (workspaceLoading || isLoading) {
+  if (workspaceLoading) {
+    return (
+      <section className={styles.state}>
+        <span className={styles.loader} />
+        <p>Cargando workspace...</p>
+      </section>
+    );
+  }
+
+  if (!workspaceId) {
+    return (
+      <section className={styles.state}>
+        <p className={styles.error}>No hay un workspace activo.</p>
+      </section>
+    );
+  }
+
+  if (isLoading) {
     return (
       <section className={styles.state}>
         <span className={styles.loader} />

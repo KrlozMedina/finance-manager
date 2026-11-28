@@ -108,7 +108,7 @@ export async function POST(request: Request) {
         }
 
         // 6. Comprobar membresía existente.
-        let membership = await MembershipModel.findOne({
+        const membership = await MembershipModel.findOne({
           workspaceId: invitation.workspaceId,
           userId: user._id,
         }).session(session);

@@ -12,7 +12,7 @@ interface GetDashboardAccountsInput {
   userId: string;
 }
 
-export interface DashboardAccount extends AccountBalance {}
+export type DashboardAccount = AccountBalance;
 
 export interface DashboardMovementSummary {
   currency: string;

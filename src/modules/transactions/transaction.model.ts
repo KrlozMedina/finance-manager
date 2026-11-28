@@ -122,6 +122,20 @@ const transactionSchema = new Schema(
       default: null,
     },
 
+    // Tarjeta de crédito asociada a un pago.
+      creditCardAccountId: {
+        type: Schema.Types.ObjectId,
+        ref: "Account",
+        default: null,
+      },
+
+      // Compra original asociada a una devolución.
+      originalTransactionId: {
+        type: Schema.Types.ObjectId,
+        ref: "Transaction",
+        default: null,
+      },
+
     type: {
       type: String,
       enum: [
@@ -132,6 +146,10 @@ const transactionSchema = new Schema(
         "loan_repayment",
         "debt_payment",
         "adjustment",
+        "card_purchase",
+        "card_interest",
+        "card_payment",
+        "card_refund",
       ],
       required: true,
     },
@@ -212,6 +230,16 @@ const transactionSchema = new Schema(
       default: "pending",
     },
 
+    refundRevision: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: (value: number) => Number.isSafeInteger(value),
+        message: "La revisión de reembolsos debe ser un entero seguro.",
+      },
+    },
+
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -240,7 +268,12 @@ const transactionSchema = new Schema(
 transactionSchema.pre("validate", function () {
   // Ingresos y gastos deben tener una categoría principal
   // o divisiones, pero nunca ambas opciones.
-  if (this.type === "income" || this.type === "expense") {
+  if (
+    this.type === "income" ||
+    this.type === "expense" ||
+    this.type === "card_purchase" ||
+    this.type === "card_refund"
+  ) {
     const hasCategory = Boolean(this.categoryId);
     const hasSplits = this.splits.length > 0;
 
@@ -363,6 +396,63 @@ transactionSchema.pre("validate", function () {
       );
     }
   }
+
+  // Validaciones específicas de operaciones con tarjeta.
+  const isCardPayment = this.type === "card_payment";
+  const isCardRefund = this.type === "card_refund";
+
+  // Los pagos requieren una tarjeta de destino.
+  if (isCardPayment && !this.creditCardAccountId) {
+    this.invalidate(
+      "creditCardAccountId",
+      "Un pago requiere una tarjeta de crédito."
+    );
+  }
+
+  // Solo los pagos pueden utilizar creditCardAccountId.
+  if (!isCardPayment && this.creditCardAccountId) {
+    this.invalidate(
+      "creditCardAccountId",
+      "Este campo solo aplica a pagos de tarjeta."
+    );
+  }
+
+  // Las devoluciones requieren una compra original.
+  if (isCardRefund && !this.originalTransactionId) {
+    this.invalidate(
+      "originalTransactionId",
+      "Una devolución requiere la compra original."
+    );
+  }
+
+  // Solo las devoluciones pueden referenciar una compra original.
+  if (!isCardRefund && this.originalTransactionId) {
+    this.invalidate(
+      "originalTransactionId",
+      "La compra original solo aplica a devoluciones."
+    );
+  }
+
+  // Los pagos no deben tener categorías.
+  if (
+    isCardPayment &&
+    (this.categoryId || this.splits.length > 0)
+  ) {
+    this.invalidate(
+      "categoryId",
+      "Los pagos de tarjeta no deben tener categorías."
+    );
+  }
+
+  // Los intereses requieren una categoría individual.
+  if (this.type === "card_interest") {
+    if (!this.categoryId || this.splits.length > 0) {
+      this.invalidate(
+        "categoryId",
+        "Los intereses requieren una categoría principal."
+      );
+    }
+  }
 });
 
 // Historial de transacciones.
@@ -412,6 +502,13 @@ transactionSchema.index(
     },
   }
 );
+
+// Consultar devoluciones asociadas a una compra.
+transactionSchema.index({
+  workspaceId: 1,
+  originalTransactionId: 1,
+  status: 1,
+});
 
 export type Transaction = InferSchemaType<
   typeof transactionSchema

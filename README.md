@@ -30,7 +30,7 @@ The application supports multiple workspaces, role-based permissions, multiple c
 
 ## Overview
 
-Finance Manager aims to provide a centralized financial management experience with support for individual and collaborative financial organization.
+Finance Manager provides a centralized financial management experience with support for individual and collaborative financial organization.
 
 The application is built around three main concepts:
 
@@ -43,6 +43,7 @@ The application is built around three main concepts:
 - Personal and shared financial management.
 - Multiple financial accounts and currencies.
 - Income, expenses, and account transfers.
+- Credit card purchase and payment management.
 - Transaction categorization and category distributions.
 - Financial ledger and balance tracking.
 - Workspace membership and permissions.
@@ -144,15 +145,19 @@ Transactions represent the financial movements recorded in the application.
 | Income | Money received into an account. |
 | Expense | Money spent from an account. |
 | Transfer | Money moved between accounts. |
-| Loan Disbursement | Loan funds received. |
-| Loan Repayment | Payment made toward a loan. |
-| Debt Payment | Payment toward a financial obligation. |
-| Adjustment | Financial balance adjustment. |
+| Card Purchase | Purchase made using a credit card. |
+| Card Interest | Interest charged to a credit card. |
+| Card Refund | Refund received against a previous card purchase. |
+| Card Payment | Payment from a financial account toward a credit card. |
 
 **Transaction Features**
 - Register income.
 - Register expenses.
 - Register account transfers.
+- Register credit card purchases.
+- Register credit card interest.
+- Register credit card refunds.
+- Register credit card payments.
 - Support transfers between different currencies.
 - Record manual exchange rates.
 - Record converted amounts.
@@ -162,12 +167,14 @@ Transactions represent the financial movements recorded in the application.
 - Create pending transactions.
 - Confirm pending transactions.
 - Cancel pending transactions.
-- Edit pending transactions.
+- Edit supported pending transactions.
 - Soft-delete pending transactions.
 - Filter transactions by account, category, type, status, description, and date.
 - Paginate transaction results.
 - Prevent duplicate submissions through idempotency keys.
 - Enforce workspace permissions.
+
+Pending transactions can be edited without changing account balances. Their financial impact is recorded only when confirmed.
 
 ### 5. Financial Ledger
 
@@ -182,6 +189,9 @@ Instead of relying exclusively on transaction documents to calculate balances, F
 - Income and expense entries.
 - Transfer origin and destination entries.
 - Transfer fee entries.
+- Credit card purchase and interest entries.
+- Credit card refund entries.
+- Credit card payment entries.
 - Balance adjustments.
 - Reversal entries.
 - Atomic database operations.
@@ -191,7 +201,7 @@ Instead of relying exclusively on transaction documents to calculate balances, F
 
 Ledger entries preserve the accounting impact of financial movements, including reversals.
 
-Soft deletion of pending transactions does not modify historical ledger records.
+Soft deletion or cancellation of pending transactions does not modify historical ledger records.
 
 ### 6. Financial Dashboard and Summaries
 
@@ -289,7 +299,8 @@ The account detail page provides:
 - Transaction history.
 - Related account information for transfers.
 - Transaction categories.
-- Transfer exchange rates and fees, when applicable.
+- Category distributions.
+- Exchange rate and fee information, when applicable.
 
 **Editing an Account**
 
@@ -352,7 +363,27 @@ Transfers move money between two financial accounts.
 
 A transfer is represented as one transaction with corresponding ledger movements for its source and destination accounts.
 
-### 8. Managing Transaction Statuses
+### 8. Managing Credit Card Movements
+
+Finance Manager distinguishes credit card purchases, interest, refunds, and payments.
+
+**Card Purchase**
+
+A purchase is registered against the credit card account. When confirmed, it increases the outstanding credit card balance.
+
+**Card Interest**
+
+Interest charges are recorded against the credit card and increase its outstanding balance.
+
+**Card Refund**
+
+A refund is associated with its original purchase. When confirmed, it records a positive ledger movement against the credit card.
+
+**Card Payment**
+
+A payment records a movement from a source financial account toward a credit card account. It creates corresponding ledger entries for both accounts.
+
+### 9. Managing Transaction Statuses
 
 Transactions support the following statuses:
 
@@ -362,11 +393,13 @@ Transactions support the following statuses:
 | Confirmed | The transaction has been recorded in the financial ledger. |
 | Cancelled | The transaction has been cancelled. |
 
-Pending transactions can be edited, confirmed, or cancelled according to the available permissions.
+Pending transactions can be edited, confirmed, or cancelled according to the available permissions and supported transaction types.
+
+Pending transactions can also be soft-deleted where the user has the required permission.
 
 Confirmed and cancelled transactions are not editable through the current transaction management workflow.
 
-### 9. Viewing Transaction History
+### 10. Viewing Transaction History
 
 The account detail page provides a history of movements associated with the selected account.
 
@@ -391,7 +424,7 @@ The history supports pagination and displays:
 
 Incoming and outgoing transfers are displayed from the perspective of the selected account.
 
-### 10. Understanding Financial Balances
+### 11. Understanding Financial Balances
 
 Account balances are calculated using ledger entries.
 
@@ -432,6 +465,27 @@ Transfer fees are recorded as separate ledger movements associated with the tran
 
 The fee is deducted from the source account and uses the source account's currency.
 
+### Credit Card Movements
+
+Credit card movements follow specific ledger rules:
+
+| Transaction Type | Account | Ledger Impact |
+|---|---|---|
+| Card Purchase | Credit card | Negative |
+| Card Interest | Credit card | Negative |
+| Card Refund | Credit card | Positive |
+| Card Payment | Source account and credit card | Negative on source; positive on credit card |
+
+Credit card payments are represented by two corresponding ledger movements.
+
+Card refunds reference the original purchase.
+
+### Pending Transactions
+
+Pending transactions do not generate ledger entries.
+
+Confirming a pending transaction records its financial impact. Cancelling or soft-deleting a pending transaction does not change account balances.
+
 ### Category Splits
 
 Income and expense transactions can be distributed across multiple categories.
@@ -450,15 +504,22 @@ Balances in different currencies are kept separate unless an explicit conversion
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js |
-| UI Library | React |
+| Framework | Next.js 16 |
+| UI Library | React 19 |
 | Language | TypeScript |
 | Backend | Next.js API Routes |
 | Database | MongoDB Atlas |
 | ODM | Mongoose |
-| Authentication | Auth.js |
+| Authentication | Auth.js (NextAuth.js v5) |
+| Forms | React Hook Form |
+| Form Validation | Zod |
+| State Management | Zustand |
+| UI Icons | Lucide React |
+| Charts | Recharts |
 | Styling | SCSS Modules |
-| Package Manager | pnpm |
+| Package Manager | pnpm 10 |
+| Code Quality | ESLint |
+| Code Formatting | Prettier |
 | Deployment | Vercel-compatible Next.js deployment |
 
 ### Development Principles
@@ -497,6 +558,7 @@ The main architectural responsibilities are:
 - Accounts.
 - Categories.
 - Transactions.
+- Credit Card Movements.
 - Financial Ledger.
 
 ### Data Isolation
@@ -564,7 +626,9 @@ Category operations require the corresponding workspace permissions.
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/v1/transactions` | Retrieve transactions with filtering and pagination. |
-| POST | `/api/v1/transactions` | Create an income, expense, or transfer. |
+| POST | `/api/v1/transactions` | Create a financial transaction. |
+
+The transaction domain supports income, expenses, transfers, and credit card movements.
 
 ### Dashboard
 
@@ -601,7 +665,7 @@ For exact request and response schemas, refer to the corresponding Route Handler
 Before installing the application, ensure you have:
 
 - Node.js.
-- pnpm.
+- pnpm 10.28.2 or compatible version.
 - MongoDB Atlas account or compatible MongoDB instance.
 - Google Cloud project with OAuth credentials.
 
@@ -671,16 +735,14 @@ pnpm start
 
 ## Available Scripts
 
-The following commands are used during development:
+The following commands are available in `package.json`:
 
 | Command | Description |
 |---|---|
 | `pnpm dev` | Start the development server. |
-| `pnpm lint` | Run code linting. |
+| `pnpm lint` | Run ESLint. |
 | `pnpm build` | Generate a production build. |
 | `pnpm start` | Start the production server. |
-
-Additional scripts may be available depending on the project's `package.json`.
 
 ---
 
@@ -706,13 +768,19 @@ Finance Manager is under active development.
 - Multi-currency transfer recording.
 - Manual exchange-rate recording.
 - Transfer fee management.
+- Credit card purchase management.
+- Credit card interest management.
+- Credit card refund management.
+- Credit card payment management.
 - Pending transaction management.
 - Transaction confirmation and cancellation.
-- Pending transaction editing and soft deletion.
+- Supported pending transaction editing.
+- Pending transaction soft deletion.
 - Financial ledger.
 - Initial balance tracking.
 - Ledger idempotency controls.
 - Transaction filtering and pagination.
+- Date-range filtering.
 - Financial dashboard summaries.
 - Credit card balance and utilization summaries.
 - Workspace-level data isolation.

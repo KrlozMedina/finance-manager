@@ -1,5 +1,5 @@
 
-import mongoose, { ClientSession, Types } from "mongoose";
+import { ClientSession, Types } from "mongoose";
 
 import { CategoryModel } from "./category.model";
 

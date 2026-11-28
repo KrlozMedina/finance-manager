@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -6,7 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useState,
+  useSyncExternalStore,
 } from "react";
 
 type Theme = "light" | "dark";
@@ -17,42 +16,81 @@ interface ThemeContextType {
   setTheme: (theme: Theme) => void;
 }
 
+const STORAGE_KEY = "fm-theme";
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
+
+const listeners = new Set<() => void>();
+let fallbackTheme: Theme = "light";
+
+function getThemeSnapshot(): Theme {
+  try {
+    const savedTheme = localStorage.getItem(STORAGE_KEY);
+
+    if (savedTheme === "light" || savedTheme === "dark") {
+      return savedTheme;
+    }
+  } catch {
+    // localStorage puede no estar disponible.
+  }
+
+  return fallbackTheme;
+}
+
+function getServerThemeSnapshot(): Theme {
+  return "light";
+}
+
+function notifyThemeChange() {
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+
+  function handleStorage(event: StorageEvent) {
+    if (event.key === STORAGE_KEY || event.key === null) {
+      notifyThemeChange();
+    }
+  }
+
+  window.addEventListener("storage", handleStorage);
+
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
 
 export function ThemeProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [theme, setThemeState] = useState<Theme>("light");
-  const [mounted, setMounted] = useState(false);
+  const theme = useSyncExternalStore(
+    subscribe,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem("fm-theme");
-
-    if (savedTheme === "light" || savedTheme === "dark") {
-      setThemeState(savedTheme);
-    }
-
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("fm-theme", theme);
-  }, [theme, mounted]);
+  }, [theme]);
 
   const setTheme = useCallback((value: Theme) => {
-    setThemeState(value);
+    fallbackTheme = value;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, value);
+    } catch {
+      // Se conserva el tema en memoria si localStorage falla.
+    }
+
+    notifyThemeChange();
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((current) =>
-      current === "light" ? "dark" : "light",
-    );
-  }, []);
+    setTheme(theme === "light" ? "dark" : "light");
+  }, [theme, setTheme]);
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
