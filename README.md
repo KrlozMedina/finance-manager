@@ -8,9 +8,21 @@ Finance Manager permite organizar cuentas, registrar ingresos y gastos, controla
 
 ## Características principales
 
-- Autenticación con Google mediante Auth.js.
+### Gestión de espacios de trabajo
+
 - Espacios de trabajo personales y compartidos.
+- Administración de espacios de trabajo.
 - Roles `OWNER`, `ADMIN`, `EDITOR` y `VIEWER`.
+- Control de permisos según el rol del usuario.
+- Administración de miembros y actualización de roles.
+- Suspensión de miembros sin eliminar sus cuentas.
+- Invitaciones mediante enlaces compartidos manualmente.
+- Revocación y regeneración de invitaciones.
+- Transferencia de propiedad del workspace.
+- Configuración de moneda, zona horaria y permisos de invitación.
+
+### Gestión financiera
+
 - Administración de cuentas bancarias, ahorros, efectivo, billeteras digitales, tarjetas de crédito y obligaciones.
 - Registro de ingresos, gastos, transferencias y movimientos de tarjetas de crédito.
 - Categorías, subcategorías y distribución de movimientos entre categorías.
@@ -113,7 +125,7 @@ Ejemplos:
 ```bash
 feat(accounts): agregar detalle de cuenta
 fix(workspaces): sincronizar datos al cambiar de espacio
-docs(readme): reorganizar la documentación
+docs(readme): actualizar funcionalidades de workspaces
 refactor(transactions): mejorar servicios de transacciones
 ```
 

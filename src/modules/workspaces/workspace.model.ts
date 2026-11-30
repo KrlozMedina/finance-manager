@@ -1,4 +1,3 @@
-
 import {
   InferSchemaType,
   Schema,
@@ -12,6 +11,19 @@ const workspaceSettingsSchema = new Schema(
       type: String,
       required: true,
       default: "America/Bogota",
+      validate: {
+        validator: (value: string) => {
+          try {
+            new Intl.DateTimeFormat("en-US", {
+              timeZone: value,
+            });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        message: "INVALID_WORKSPACE_TIMEZONE",
+      },
     },
 
     allowMemberInvites: {
@@ -91,10 +103,7 @@ workspaceSchema.index(
   }
 );
 
-export type Workspace = InferSchemaType<
-  typeof workspaceSchema
->;
+export type Workspace = InferSchemaType<typeof workspaceSchema>;
 
 export const WorkspaceModel =
-  models.Workspace ??
-  model("Workspace", workspaceSchema);
+  models.Workspace ?? model("Workspace", workspaceSchema);

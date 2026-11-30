@@ -1,3 +1,5 @@
+
+import { Suspense } from "react";
 import LoginForm from "./login-form";
 
 export default function LoginPage() {
@@ -6,7 +8,9 @@ export default function LoginPage() {
       <h1>Finance Manager</h1>
       <p>Inicia sesión para administrar tus finanzas.</p>
 
-      <LoginForm />
+      <Suspense fallback={<p>Cargando...</p>}>
+        <LoginForm />
+      </Suspense>
     </main>
   );
 }

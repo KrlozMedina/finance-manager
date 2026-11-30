@@ -1,10 +1,10 @@
 
-import mongoose, { Types } from "mongoose";
 import { NextResponse } from "next/server";
 
 import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permission";
-import { MembershipModel } from "@/modules/workspaces/membership.model";
+import { transferOwnership } from "@/modules/workspaces/membership.service";
 
+import { Types } from "mongoose";
 interface RouteContext {
   params: Promise<{
     workspaceId: string;
@@ -15,8 +15,6 @@ export async function POST(
   request: Request,
   { params }: RouteContext
 ) {
-  const session = await mongoose.startSession();
-
   try {
     const { workspaceId } = await params;
 
@@ -32,8 +30,7 @@ export async function POST(
           message: "No tienes permisos para transferir la propiedad.",
         },
         {
-          status:
-            access.reason === "UNAUTHORIZED" ? 401 : 403,
+          status: access.reason === "UNAUTHORIZED" ? 401 : 403,
         }
       );
     }
@@ -59,10 +56,17 @@ export async function POST(
       confirmation?: unknown;
     };
 
-    if (
-      typeof targetUserId !== "string" ||
-      !Types.ObjectId.isValid(targetUserId)
-    ) {
+    if (typeof targetUserId !== "string") {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "El usuario destino no es válido.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!Types.ObjectId.isValid(targetUserId)) {
       return NextResponse.json(
         {
           success: false,
@@ -82,73 +86,22 @@ export async function POST(
       );
     }
 
-    const currentUserId = access.user._id.toString();
-
-    if (targetUserId === currentUserId) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Ya eres el propietario de este workspace.",
-        },
-        { status: 400 }
-      );
-    }
-
-    let transferred = false;
-
-    await session.withTransaction(async () => {
-      const currentOwner = await MembershipModel.findOne({
-        workspaceId,
-        userId: currentUserId,
-        role: "OWNER",
-        status: "active",
-      }).session(session);
-
-      if (!currentOwner) {
-        throw new Error("CURRENT_OWNER_NOT_FOUND");
-      }
-
-      const targetMembership = await MembershipModel.findOne({
-        workspaceId,
-        userId: targetUserId,
-        status: "active",
-      }).session(session);
-
-      if (!targetMembership) {
-        throw new Error("TARGET_MEMBER_NOT_FOUND");
-      }
-
-      // Primero liberar el índice único de OWNER.
-      currentOwner.role = "ADMIN";
-      await currentOwner.save({ session });
-
-      // Después asignar la propiedad al nuevo miembro.
-      targetMembership.role = "OWNER";
-      await targetMembership.save({ session });
-
-      transferred = true;
-    });
-
-    if (!transferred) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "No se pudo transferir la propiedad.",
-        },
-        { status: 500 }
-      );
-    }
+    const result = await transferOwnership(
+      workspaceId,
+      targetUserId,
+      access.user._id.toString()
+    );
 
     return NextResponse.json({
       success: true,
       message: "Propiedad transferida correctamente.",
       data: {
         previousOwner: {
-          userId: currentUserId,
+          userId: result.previousOwnerId,
           role: "ADMIN",
         },
         newOwner: {
-          userId: targetUserId,
+          userId: result.newOwnerId,
           role: "OWNER",
         },
       },
@@ -156,26 +109,57 @@ export async function POST(
   } catch (error) {
     console.error("[WORKSPACE OWNERSHIP TRANSFER]", error);
 
-    if (error instanceof Error) {
-      if (error.message === "CURRENT_OWNER_NOT_FOUND") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "No se encontró al propietario actual.",
-          },
-          { status: 409 }
-        );
-      }
+    const errorCode =
+      error instanceof Error ? error.message : "";
 
-      if (error.message === "TARGET_MEMBER_NOT_FOUND") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "El usuario destino no es miembro activo del workspace.",
-          },
-          { status: 404 }
-        );
-      }
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El workspace no es válido.",
+        status: 400,
+      },
+      INVALID_NEW_OWNER_ID: {
+        message: "El usuario destino no es válido.",
+        status: 400,
+      },
+      INVALID_REQUESTER_ID: {
+        message: "El usuario solicitante no es válido.",
+        status: 400,
+      },
+      USER_ALREADY_OWNER: {
+        message: "Ya eres el propietario de este workspace.",
+        status: 400,
+      },
+      ONLY_OWNER_CAN_TRANSFER: {
+        message: "Solo el propietario actual puede transferir la propiedad.",
+        status: 403,
+      },
+      NEW_OWNER_NOT_ACTIVE_MEMBER: {
+        message: "El usuario destino no es miembro activo del workspace.",
+        status: 404,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+      OWNERSHIP_TRANSFER_FAILED: {
+        message: "No se pudo transferir la propiedad.",
+        status: 500,
+      },
+    };
+
+    const knownError = errors[errorCode];
+
+    if (knownError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: knownError.message,
+        },
+        { status: knownError.status }
+      );
     }
 
     return NextResponse.json(
@@ -185,7 +169,5 @@ export async function POST(
       },
       { status: 500 }
     );
-  } finally {
-    await session.endSession();
   }
 }

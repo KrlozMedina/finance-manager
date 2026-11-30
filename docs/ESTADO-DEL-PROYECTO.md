@@ -1,19 +1,32 @@
 # Estado del proyecto
 
-Finance Manager se encuentra en desarrollo activo. Este documento separa las capacidades descritas como implementadas de las mejoras planificadas en la documentación de origen.
+Finance Manager se encuentra en desarrollo activo. Este documento describe las funcionalidades implementadas y las mejoras que aún están planificadas.
 
 ## Funcionalidades implementadas
 
+### Autenticación y espacios de trabajo
+
 - Autenticación con Google.
 - Espacios de trabajo personales y compartidos.
-- Membresías y permisos por rol.
+- Membresías y permisos por rol (OWNER, ADMIN, EDITOR y VIEWER).
 - Selección del espacio de trabajo activo.
 - Sincronización de información al cambiar de espacio.
+- Administración de espacios de trabajo.
+- Administración de miembros.
+- Asignación y modificación de roles según permisos.
+- Suspensión de membresías sin eliminar cuentas de usuario.
+- Invitaciones mediante enlaces compartibles.
+- Revocación y regeneración de invitaciones.
+- Aceptación, rechazo y consulta previa de invitaciones.
+- Transferencia de propiedad de espacios de trabajo.
+- Aislamiento de datos por espacio de trabajo.
+
+### Cuentas y movimientos financieros
+
 - Administración de cuentas financieras.
 - Detalle e historial de cuentas.
 - Resúmenes de saldos.
-- Administración de categorías.
-- Creación, edición, archivo y reactivación de categorías.
+- Registro de saldos iniciales.
 - Registro de ingresos y gastos.
 - Distribución de movimientos entre categorías.
 - Transferencias entre cuentas.
@@ -26,20 +39,31 @@ Finance Manager se encuentra en desarrollo activo. Este documento separa las cap
 - Edición compatible de movimientos pendientes.
 - Eliminación lógica de movimientos pendientes.
 - Libro mayor financiero.
-- Registro de saldos iniciales.
 - Controles de idempotencia en el libro mayor.
 - Filtros y paginación de movimientos.
 - Filtros por rango de fechas.
+
+### Categorías y presupuestos
+
+- Administración de categorías.
+- Creación, edición, archivo y reactivación de categorías.
+- Administración de presupuestos.
+- Organización de presupuestos por categorías.
+
+### Movimientos recurrentes
+
+- Administración de movimientos recurrentes.
+- Configuración y gestión de recurrencias.
+
+### Panel financiero
+
 - Resúmenes del panel financiero.
 - Resúmenes de deuda y utilización de tarjetas.
-- Aislamiento de datos por espacio de trabajo.
 
 ## Funcionalidades planificadas
 
-- Gráficas y visualizaciones del panel.
+- Gráficas y visualizaciones adicionales del panel.
 - Integración automática de tasas de cambio.
-- Administración de presupuestos.
-- Movimientos recurrentes.
 - Informes financieros avanzados.
 - Análisis e indicadores financieros.
 - Analítica ampliada.

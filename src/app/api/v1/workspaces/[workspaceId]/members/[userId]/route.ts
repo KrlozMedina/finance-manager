@@ -1,9 +1,13 @@
 
-import mongoose, { Types } from "mongoose";
+import { Types } from "mongoose";
 import { NextResponse } from "next/server";
 
 import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permission";
-import { MembershipModel } from "@/modules/workspaces/membership.model";
+
+import {
+  suspendMember,
+  updateMemberRole,
+} from "@/modules/workspaces/membership.service";
 
 interface RouteContext {
   params: Promise<{
@@ -12,29 +16,19 @@ interface RouteContext {
   }>;
 }
 
-type AssignableRole = "ADMIN" | "EDITOR" | "VIEWER";
-type UpdateResult =
-  | { success: true; role: AssignableRole }
-  | { success: false; status: number; message: string };
-
-const ASSIGNABLE_ROLES: AssignableRole[] = [
-  "ADMIN",
-  "EDITOR",
-  "VIEWER",
-];
-
 export async function PATCH(
   request: Request,
   { params }: RouteContext
 ) {
-  const session = await mongoose.startSession();
-
   try {
     const { workspaceId, userId } = await params;
 
     if (!Types.ObjectId.isValid(userId)) {
       return NextResponse.json(
-        { success: false, message: "ID de usuario inválido." },
+        {
+          success: false,
+          message: "ID de usuario inválido.",
+        },
         { status: 400 }
       );
     }
@@ -60,9 +54,27 @@ export async function PATCH(
     }
 
     const body = await request.json().catch(() => null);
-    const newRole = body?.role as AssignableRole | undefined;
 
-    if (!newRole || !ASSIGNABLE_ROLES.includes(newRole)) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "El cuerpo de la petición no es válido.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const newRole = body.role;
+
+    if (
+      typeof newRole !== "string" ||
+      !["ADMIN", "EDITOR", "VIEWER"].includes(newRole)
+    ) {
       return NextResponse.json(
         {
           success: false,
@@ -72,98 +84,84 @@ export async function PATCH(
       );
     }
 
-    const actorId = access.user._id.toString();
-
-    const result = await session.withTransaction<UpdateResult>(async () => {
-      const actorMembership = await MembershipModel.findOne({
-        workspaceId,
-        userId: actorId,
-        status: "active",
-      }).session(session);
-
-      if (!actorMembership) {
-        return {
-          success: false,
-          status: 403,
-          message: "No tienes una membresía activa.",
-        };
-      }
-
-      const actorRole = actorMembership.role;
-
-      if (actorRole !== "OWNER" && actorRole !== "ADMIN") {
-        return {
-          success: false,
-          status: 403,
-          message: "No tienes permisos para modificar miembros.",
-        };
-      }
-
-      const targetMembership = await MembershipModel.findOne({
-        workspaceId,
-        userId,
-      }).session(session);
-
-      if (!targetMembership) {
-        return {
-          success: false,
-          status: 404,
-          message: "No se encontró el miembro.",
-        };
-      }
-
-      if (targetMembership.role === "OWNER") {
-        return {
-          success: false,
-          status: 403,
-          message: "No puedes modificar el rol del propietario.",
-        };
-      }
-
-      if (
-        actorRole === "ADMIN" &&
-        (targetMembership.role === "ADMIN" || newRole === "ADMIN")
-      ) {
-        return {
-          success: false,
-          status: 403,
-          message: "Un administrador solo puede gestionar roles EDITOR y VIEWER.",
-        };
-      }
-
-      targetMembership.role = newRole;
-      await targetMembership.save({ session });
-
-      return {
-        success: true,
-        role: targetMembership.role as AssignableRole,
-      };
-    });
-
-    if (!result) {
-      return NextResponse.json(
-        { success: false, message: "No se pudo actualizar el miembro." },
-        { status: 500 }
-      );
-    }
-
-    if (!result.success) {
-      return NextResponse.json(
-        { success: false, message: result.message },
-        { status: result.status }
-      );
-    }
+    const membership = await updateMemberRole(
+      workspaceId,
+      userId,
+      access.user._id.toString(),
+      newRole as "ADMIN" | "EDITOR" | "VIEWER"
+    );
 
     return NextResponse.json({
       success: true,
       message: "Rol actualizado correctamente.",
       data: {
-        userId,
-        role: result.role,
+        userId: membership.userId.toString(),
+        role: membership.role,
       },
     });
   } catch (error) {
     console.error("[WORKSPACE MEMBERS PATCH]", error);
+
+    const errorCode =
+      error instanceof Error ? error.message : "";
+
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El workspace no es válido.",
+        status: 400,
+      },
+      INVALID_TARGET_USER_ID: {
+        message: "El usuario destino no es válido.",
+        status: 400,
+      },
+      INVALID_REQUESTER_ID: {
+        message: "El usuario solicitante no es válido.",
+        status: 400,
+      },
+      INVALID_MEMBER_ROLE: {
+        message: "El rol indicado no es válido.",
+        status: 400,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+      MEMBERSHIP_NOT_FOUND: {
+        message: "No se encontró el miembro activo.",
+        status: 404,
+      },
+      MEMBERSHIP_UPDATE_FORBIDDEN: {
+        message: "No tienes permisos para modificar este miembro.",
+        status: 403,
+      },
+      ADMIN_CANNOT_ASSIGN_ADMIN: {
+        message: "Un administrador no puede asignar el rol ADMIN.",
+        status: 403,
+      },
+      OWNER_ROLE_REQUIRES_TRANSFER: {
+        message: "La propiedad debe transferirse mediante el proceso correspondiente.",
+        status: 403,
+      },
+      MEMBERSHIP_UPDATE_FAILED: {
+        message: "No se pudo actualizar el miembro.",
+        status: 500,
+      },
+    };
+
+    const knownError = errors[errorCode];
+
+    if (knownError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: knownError.message,
+        },
+        { status: knownError.status }
+      );
+    }
 
     return NextResponse.json(
       {
@@ -172,24 +170,22 @@ export async function PATCH(
       },
       { status: 500 }
     );
-  } finally {
-    await session.endSession();
   }
 }
-
 
 export async function DELETE(
   _request: Request,
   { params }: RouteContext
 ) {
-  const session = await mongoose.startSession();
-
   try {
     const { workspaceId, userId } = await params;
 
     if (!Types.ObjectId.isValid(userId)) {
       return NextResponse.json(
-        { success: false, message: "ID de usuario inválido." },
+        {
+          success: false,
+          message: "ID de usuario inválido.",
+        },
         { status: 400 }
       );
     }
@@ -214,106 +210,98 @@ export async function DELETE(
       );
     }
 
-    const actorId = access.user._id.toString();
+    const requesterId = access.user._id.toString();
 
-    if (actorId === userId) {
+    if (new Types.ObjectId(requesterId).equals(new Types.ObjectId(userId))) {
       return NextResponse.json(
         {
           success: false,
-          message: "No puedes retirarte a ti mismo desde este endpoint.",
+          message:
+            "No puedes retirarte a ti mismo desde este endpoint.",
         },
         { status: 400 }
       );
     }
 
-    const result = await session.withTransaction<
-      | { success: true }
-      | { success: false; status: number; message: string }
-    >(async () => {
-      const actorMembership = await MembershipModel.findOne({
-        workspaceId,
-        userId: actorId,
-        status: "active",
-      }).session(session);
+    const membership = await suspendMember(
+      workspaceId,
+      userId,
+      requesterId
+    );
 
-      if (
-        !actorMembership ||
-        !["OWNER", "ADMIN"].includes(actorMembership.role)
-      ) {
-        return {
-          success: false,
-          status: 403,
-          message: "No tienes permisos para retirar miembros.",
-        };
-      }
-
-      const targetMembership = await MembershipModel.findOne({
-        workspaceId,
-        userId,
-      }).session(session);
-
-      if (!targetMembership) {
-        return {
-          success: false,
-          status: 404,
-          message: "No se encontró el miembro.",
-        };
-      }
-
-      if (targetMembership.role === "OWNER") {
-        return {
-          success: false,
-          status: 403,
-          message: "No puedes retirar al propietario del workspace.",
-        };
-      }
-
-      if (
-        actorMembership.role === "ADMIN" &&
-        targetMembership.role === "ADMIN"
-      ) {
-        return {
-          success: false,
-          status: 403,
-          message: "Un administrador no puede retirar a otro administrador.",
-        };
-      }
-
-      if (targetMembership.status === "suspended") {
-        return {
-          success: false,
-          status: 409,
-          message: "El miembro ya se encuentra suspendido.",
-        };
-      }
-
-      targetMembership.status = "suspended";
-      await targetMembership.save({ session });
-
-      return { success: true };
-    });
-
-    if (!result) {
+    if (!membership) {
       return NextResponse.json(
-        { success: false, message: "No se pudo retirar al miembro." },
-        { status: 500 }
-      );
-    }
-
-    if (!result.success) {
-      return NextResponse.json(
-        { success: false, message: result.message },
-        { status: result.status }
+        {
+          success: false,
+          message: "No se pudo retirar al miembro.",
+        },
+        { status: 404 }
       );
     }
 
     return NextResponse.json({
       success: true,
       message: "Miembro retirado correctamente.",
-      data: { userId, status: "suspended" },
+      data: {
+        userId: membership.userId.toString(),
+        status: membership.status,
+      },
     });
   } catch (error) {
     console.error("[WORKSPACE MEMBERS DELETE]", error);
+
+    const errorCode =
+      error instanceof Error ? error.message : "";
+
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El workspace no es válido.",
+        status: 400,
+      },
+      INVALID_TARGET_USER_ID: {
+        message: "El usuario destino no es válido.",
+        status: 400,
+      },
+      INVALID_REQUESTER_ID: {
+        message: "El usuario solicitante no es válido.",
+        status: 400,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+      MEMBERSHIP_NOT_FOUND: {
+        message: "No se encontró el miembro activo.",
+        status: 404,
+      },
+      MEMBERSHIP_SUSPEND_FORBIDDEN: {
+        message: "No tienes permisos para retirar a este miembro.",
+        status: 403,
+      },
+      OWNER_CANNOT_BE_SUSPENDED: {
+        message: "No puedes retirar al propietario del workspace.",
+        status: 403,
+      },
+      MEMBERSHIP_SUSPEND_FAILED: {
+        message: "No se pudo retirar al miembro.",
+        status: 500,
+      },
+    };
+
+    const knownError = errors[errorCode];
+
+    if (knownError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: knownError.message,
+        },
+        { status: knownError.status }
+      );
+    }
 
     return NextResponse.json(
       {
@@ -322,7 +310,5 @@ export async function DELETE(
       },
       { status: 500 }
     );
-  } finally {
-    await session.endSession();
   }
 }

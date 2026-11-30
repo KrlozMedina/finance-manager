@@ -65,27 +65,12 @@ export async function GET() {
 
     await connectDB();
 
-    const membership = await MembershipModel.findOne({
-      workspaceId,
-      userId: user._id,
-      status: "active",
-    }).lean();
-
-    if (!membership) {
-      const response = NextResponse.json(
-        {
-          success: false,
-          message: "Ya no tienes acceso al workspace seleccionado.",
-        },
-        { status: 403 }
-      );
-
-      response.cookies.delete(ACTIVE_WORKSPACE_COOKIE);
-      return response;
-    }
+    const workspaceObjectId = new mongoose.Types.ObjectId(
+      workspaceId
+    );
 
     const workspace = await WorkspaceModel.findOne({
-      _id: workspaceId,
+      _id: workspaceObjectId,
       deletedAt: null,
     })
       .select("name type defaultCurrency settings createdAt")
@@ -98,6 +83,25 @@ export async function GET() {
           message: "El workspace no existe o fue eliminado.",
         },
         { status: 404 }
+      );
+
+      response.cookies.delete(ACTIVE_WORKSPACE_COOKIE);
+      return response;
+    }
+
+    const membership = await MembershipModel.findOne({
+      workspaceId: workspace._id,
+      userId: user._id,
+      status: "active",
+    }).lean();
+
+    if (!membership) {
+      const response = NextResponse.json(
+        {
+          success: false,
+          message: "Ya no tienes acceso al workspace seleccionado.",
+        },
+        { status: 403 }
       );
 
       response.cookies.delete(ACTIVE_WORKSPACE_COOKIE);
@@ -162,24 +166,12 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const membership = await MembershipModel.findOne({
-      workspaceId,
-      userId: user._id,
-      status: "active",
-    }).lean();
-
-    if (!membership) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "No tienes acceso a este workspace.",
-        },
-        { status: 403 }
-      );
-    }
+    const workspaceObjectId = new mongoose.Types.ObjectId(
+      workspaceId
+    );
 
     const workspace = await WorkspaceModel.findOne({
-      _id: workspaceId,
+      _id: workspaceObjectId,
       deletedAt: null,
     })
       .select("name type defaultCurrency settings")
@@ -192,6 +184,22 @@ export async function POST(request: NextRequest) {
           message: "El workspace no existe o fue eliminado.",
         },
         { status: 404 }
+      );
+    }
+
+    const membership = await MembershipModel.findOne({
+      workspaceId: workspace._id,
+      userId: user._id,
+      status: "active",
+    }).lean();
+
+    if (!membership) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "No tienes acceso a este workspace.",
+        },
+        { status: 403 }
       );
     }
 
@@ -222,6 +230,42 @@ export async function POST(request: NextRequest) {
       {
         success: false,
         message: "Error al seleccionar el workspace.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE: limpiar el workspace activo.
+export async function DELETE() {
+  try {
+    const user = await getCurrentUser();
+
+    if (!user) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "No tienes una sesión válida.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const response = NextResponse.json({
+      success: true,
+      message: "Workspace activo deseleccionado.",
+    });
+
+    response.cookies.delete(ACTIVE_WORKSPACE_COOKIE);
+
+    return response;
+  } catch (error) {
+    console.error("[DELETE /api/v1/workspaces/active]", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Error al deseleccionar el workspace.",
       },
       { status: 500 }
     );

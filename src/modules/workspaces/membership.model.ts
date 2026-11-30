@@ -68,6 +68,13 @@ membershipSchema.pre("validate", function () {
       "El propietario debe tener una membresía activa."
     );
   }
+
+  if (this.status === "suspended" && this.joinedAt) {
+    this.invalidate(
+      "joinedAt",
+      "Una membresía suspendida no debe tener fecha de ingreso."
+    );
+  }
 });
 
 // Un usuario solo puede tener una membresía por workspace.
