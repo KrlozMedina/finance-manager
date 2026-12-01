@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0-beta.1](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0-beta...finance-manager-v0.2.0-beta.1) (2026-12-01)
+
+
+### Features
+
+* finalize initial finance manager implementation ([6e9177a](https://github.com/KrlozMedina/finance-manager/commit/6e9177a033a1d73b619703a664d3b9b1ea21efb7))
+
 ## [0.2.0-beta](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.1.0...finance-manager-v0.2.0-beta) (2026-11-28)
 
 
