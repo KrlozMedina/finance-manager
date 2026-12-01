@@ -19,19 +19,32 @@ export default function WorkspaceSelector() {
   } = useWorkspace();
 
   const [changing, setChanging] = useState(false);
+  const [changeError, setChangeError] = useState<string | null>(null);
 
   const handleChange = async (workspaceId: string) => {
-    if (!workspaceId || workspaceId === activeWorkspace?.id) return;
+    if (
+      !workspaceId ||
+      workspaceId === activeWorkspace?.id ||
+      changing
+    ) {
+      return;
+    }
 
     try {
       setChanging(true);
+      setChangeError(null);
 
       await selectWorkspace(workspaceId);
 
-      // Actualizar los Server Components con el nuevo workspace.
       router.refresh();
     } catch (error) {
       console.error("[WorkspaceSelector]", error);
+
+      setChangeError(
+        error instanceof Error
+          ? error.message
+          : "No fue posible cambiar el workspace."
+      );
     } finally {
       setChanging(false);
     }
@@ -39,8 +52,10 @@ export default function WorkspaceSelector() {
 
   if (isLoading) {
     return (
-      <div className={styles.selector}>
-        <span className={styles.loading}>Cargando workspace...</span>
+      <div className={styles.selector} role="status" aria-live="polite">
+        <span className={styles.loading}>
+          Cargando workspace...
+        </span>
       </div>
     );
   }
@@ -48,7 +63,7 @@ export default function WorkspaceSelector() {
   if (error || !activeWorkspace) {
     return (
       <div className={styles.selector}>
-        <span className={styles.error}>
+        <span className={styles.error} role="alert">
           {error ?? "Sin workspace activo"}
         </span>
       </div>
@@ -56,11 +71,17 @@ export default function WorkspaceSelector() {
   }
 
   return (
-    <div className={styles.selector}>
+    <div
+      className={styles.selector}
+      aria-busy={changing}
+    >
       <div className={styles.info}>
         <span className={styles.label}>WORKSPACE</span>
 
-        <strong className={styles.name}>
+        <strong
+          className={styles.name}
+          title={activeWorkspace.name}
+        >
           {activeWorkspace.name}
         </strong>
 
@@ -79,7 +100,7 @@ export default function WorkspaceSelector() {
           onChange={(event) => {
             void handleChange(event.target.value);
           }}
-          aria-label="Cambiar workspace"
+          aria-label={`Workspace activo: ${activeWorkspace.name}. Cambiar workspace`}
         >
           {workspaces.map((workspace) => (
             <option key={workspace.id} value={workspace.id}>
@@ -90,7 +111,15 @@ export default function WorkspaceSelector() {
       )}
 
       {changing && (
-        <span className={styles.loading}>Cambiando...</span>
+        <span className={styles.loading} role="status" aria-live="polite">
+          Cambiando...
+        </span>
+      )}
+
+      {changeError && (
+        <span className={styles.error} role="alert">
+          {changeError}
+        </span>
       )}
     </div>
   );

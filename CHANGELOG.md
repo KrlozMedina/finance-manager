@@ -1,0 +1,50 @@
+# Changelog
+
+## [0.2.0-beta.1](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0-beta...finance-manager-v0.2.0-beta.1) (2026-12-01)
+
+
+### Features
+
+* finalize initial finance manager implementation ([6e9177a](https://github.com/KrlozMedina/finance-manager/commit/6e9177a033a1d73b619703a664d3b9b1ea21efb7))
+
+## [0.2.0-beta](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.1.0...finance-manager-v0.2.0-beta) (2026-11-28)
+
+
+### Features
+
+* **accounts:** implement account management API ([ccdb0d5](https://github.com/KrlozMedina/finance-manager/commit/ccdb0d570d0fb65023058b2cda992ffaa7562929))
+* add account data model ([27f9ee9](https://github.com/KrlozMedina/finance-manager/commit/27f9ee9ed8840d451c3d2daf2bbcda2c04beecfe))
+* add active workspace context service ([ff20530](https://github.com/KrlozMedina/finance-manager/commit/ff20530b6e6f6eb7ad0d61a2d3667d5c273ffac7))
+* add budget data model ([968f14f](https://github.com/KrlozMedina/finance-manager/commit/968f14f9944ac57edcebf2324d8a3429c19b6925))
+* add category data model ([3ec9180](https://github.com/KrlozMedina/finance-manager/commit/3ec918050405a4153de01d2fa6a1b3761f174672))
+* add ledger entry data model ([880460d](https://github.com/KrlozMedina/finance-manager/commit/880460d2c36a93a123d0a9d68f7dc866ff3951a9))
+* add loan data model ([1d841fb](https://github.com/KrlozMedina/finance-manager/commit/1d841fb10481a09a316f7f7229fd225a1dd1975b))
+* add loan payment data model ([71a1ca5](https://github.com/KrlozMedina/finance-manager/commit/71a1ca5cf2f5cb832cbe8c3c8bea98438eac0f70))
+* add loan schedule data model ([1727fb5](https://github.com/KrlozMedina/finance-manager/commit/1727fb5249bdde1e3971dc24f59535624374c80a))
+* add login page and protect dashboard routes ([c5cc91f](https://github.com/KrlozMedina/finance-manager/commit/c5cc91fe7997323a55124c9f0137a49024d4b18a))
+* add recurring rule data model ([622e949](https://github.com/KrlozMedina/finance-manager/commit/622e949f15488f733c10833b984ab81cde590078))
+* add shared workspace creation ([68ffa93](https://github.com/KrlozMedina/finance-manager/commit/68ffa9325f753da5887f43c03e8e653fe6458ec3))
+* add transaction data model ([ff29e09](https://github.com/KrlozMedina/finance-manager/commit/ff29e09ecdcde6585b863d0171f715020209edde))
+* add workspace data model ([ef13008](https://github.com/KrlozMedina/finance-manager/commit/ef1300854fc86198292970f49d6f231affb8e627))
+* add workspace listing API ([8547a15](https://github.com/KrlozMedina/finance-manager/commit/8547a15b62d0538949fa27ab38d79543af41ed55))
+* add workspace members listing API ([5739b7f](https://github.com/KrlozMedina/finance-manager/commit/5739b7fdcc11aa1db34862bc118d7b064b50098c))
+* add workspace membership model ([660f9cb](https://github.com/KrlozMedina/finance-manager/commit/660f9cb05f125b9042599325fc084ac94efa3042))
+* **categories:** implement category management and permissions ([ee05157](https://github.com/KrlozMedina/finance-manager/commit/ee05157d1792d3784a3fe537415a86bdcb6b9bd5))
+* complete workspace management and permissions ([f0acbb6](https://github.com/KrlozMedina/finance-manager/commit/f0acbb66988331381c3cab792f1d7b4fe3fc0a6c))
+* complete workspace management and permissions ([6cfe627](https://github.com/KrlozMedina/finance-manager/commit/6cfe627d09b5b22bc9ec10c79a233a38afd95b66))
+* **dashboard:** implement financial overview and workspace integration ([90b0de4](https://github.com/KrlozMedina/finance-manager/commit/90b0de4e5c71b225810b75c4558398b7576c9fde))
+* **dashboard:** implement financial overview and workspace integration ([e789cb9](https://github.com/KrlozMedina/finance-manager/commit/e789cb96821310c65831d31c20a9bba82517cb2d))
+* enforce one personal workspace per user ([7deda4a](https://github.com/KrlozMedina/finance-manager/commit/7deda4aa02620566ddf4cb50ef90b72c1ff0c7ff))
+* implement account and transaction management ([a2b22c2](https://github.com/KrlozMedina/finance-manager/commit/a2b22c2a9006f8eb904fe7abfd72d8f179aa033c))
+* implement active workspace selection ([e6ac36a](https://github.com/KrlozMedina/finance-manager/commit/e6ac36a18e47f1df84672ad42658f73a5487c0c5))
+* implement Google authentication and user persistence ([ac157a7](https://github.com/KrlozMedina/finance-manager/commit/ac157a79a72cd0a5b04c6864cdfaeb1eacb0bdfa))
+* implement transaction soft delete and update documentation ([ec1d7d1](https://github.com/KrlozMedina/finance-manager/commit/ec1d7d1acb4ef428340f221bb514cf49eccf81d9))
+* implement workspace authorization and protected API ([9812724](https://github.com/KrlozMedina/finance-manager/commit/98127240c074c6fceee86bb6fdf6cbf813d024a3))
+* implement workspace invitations and acceptance ([39331f7](https://github.com/KrlozMedina/finance-manager/commit/39331f74323f56a6f20e6aa7c0f98eb78483c637))
+* provision personal workspace on Google signup ([4fbea5a](https://github.com/KrlozMedina/finance-manager/commit/4fbea5ac9ac26126c069ca58086cfa741a70ed0a))
+* **transactions:** implement transaction lifecycle management ([7a9208a](https://github.com/KrlozMedina/finance-manager/commit/7a9208a437156d338db3d0bae692db5e88edbcc5))
+
+
+### Bug Fixes
+
+* **transactions:** correct transaction visibility filters ([f4ce70c](https://github.com/KrlozMedina/finance-manager/commit/f4ce70c9164e219204751db861decd641106a35b))

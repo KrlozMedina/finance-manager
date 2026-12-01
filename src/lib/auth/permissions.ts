@@ -56,6 +56,7 @@ const ROLE_PERMISSIONS = {
     "transactions:create",
     "transactions:update",
     "transactions:cancel",
+    "transactions:delete",
 
     "budgets:read",
     "budgets:create",
@@ -70,12 +71,6 @@ const ROLE_PERMISSIONS = {
     "categories:create",
     "categories:update",
     "categories:archive",
-
-    "transactions:read",
-    "transactions:create",
-    "transactions:update",
-    "transactions:cancel",
-    "transactions:delete",
   ],
 
   ADMIN: [
@@ -96,6 +91,7 @@ const ROLE_PERMISSIONS = {
     "transactions:create",
     "transactions:update",
     "transactions:cancel",
+    "transactions:delete",
 
     "budgets:read",
     "budgets:create",
@@ -110,12 +106,6 @@ const ROLE_PERMISSIONS = {
     "categories:create",
     "categories:update",
     "categories:archive",
-
-    "transactions:read",
-    "transactions:create",
-    "transactions:update",
-    "transactions:cancel",
-    "transactions:delete",
   ],
 
   EDITOR: [
@@ -161,8 +151,8 @@ export function hasPermission(
   role: MembershipRole,
   permission: Permission
 ): boolean {
-  return ROLE_PERMISSIONS[role].includes(
-    permission as never
+  return ROLE_PERMISSIONS[role].some(
+    (assignedPermission) => assignedPermission === permission
   );
 }
 

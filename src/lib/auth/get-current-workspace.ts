@@ -18,24 +18,22 @@ export async function getCurrentWorkspace(workspaceId: string) {
 
   await connectDB();
 
-  const membership = await MembershipModel.findOne({
+  const [membership, workspace] = await Promise.all([
+  MembershipModel.findOne({
     workspaceId,
     userId: user._id,
     status: "active",
-  }).lean();
+  }).lean(),
 
-  if (!membership) {
-    return null;
-  }
-
-  const workspace = await WorkspaceModel.findOne({
+  WorkspaceModel.findOne({
     _id: workspaceId,
     deletedAt: null,
-  }).lean();
+  }).lean(),
+]);
 
-  if (!workspace) {
-    return null;
-  }
+if (!membership || !workspace) {
+  return null;
+}
 
   return {
     workspace,

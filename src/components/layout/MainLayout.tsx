@@ -5,8 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useTheme } from "@/contexts/ThemeProvider";
-import styles from "./MainLayout.module.scss";
 import WorkspaceSelector from "@/components/workspaces/WorkspaceSelector";
+import styles from "./MainLayout.module.scss";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -20,6 +20,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const closeMobileMenu = () => setMobileOpen(false);
+
+  const isActive = (path: string) =>
+    pathname === path || pathname.startsWith(`${path}/`);
 
   return (
     <div
@@ -37,12 +40,16 @@ export default function MainLayout({ children }: MainLayoutProps) {
       )}
 
       <aside
+        id="main-sidebar"
         className={`${styles.sidebar} ${
           mobileOpen ? styles.sidebarOpen : ""
         }`}
+        aria-label="Menú principal"
       >
         <div className={styles.brand}>
-          <div className={styles.brandIcon}>F</div>
+          <div className={styles.brandIcon} aria-hidden="true">
+            F
+          </div>
 
           <span className={styles.brandName}>Finance Manager</span>
 
@@ -50,9 +57,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
             type="button"
             className={styles.collapseButton}
             onClick={() => setCollapsed((value) => !value)}
-            aria-label={
-              collapsed ? "Expandir menú" : "Contraer menú"
-            }
+            aria-label={collapsed ? "Expandir menú" : "Contraer menú"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expandir menú" : "Contraer menú"}
           >
             {collapsed ? "»" : "«"}
           </button>
@@ -65,12 +72,28 @@ export default function MainLayout({ children }: MainLayoutProps) {
             href="/dashboard"
             onClick={closeMobileMenu}
             className={`${styles.navItem} ${
-              pathname === "/dashboard" ? styles.active : ""
+              isActive("/dashboard") ? styles.active : ""
             }`}
             title="Dashboard"
+            aria-current={isActive("/dashboard") ? "page" : undefined}
           >
-            <span className={styles.navIcon}>▦</span>
+            <span className={styles.navIcon} aria-hidden="true">▦</span>
             <span className={styles.navLabel}>Dashboard</span>
+          </Link>
+
+          <Link
+            href="/workspaces"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              isActive("/workspaces") ? styles.active : ""
+            }`}
+            title="Workspaces"
+            aria-current={isActive("/workspaces") ? "page" : undefined}
+          >
+            <span className={styles.navIcon} aria-hidden="true">
+              ◫
+            </span>
+            <span className={styles.navLabel}>Workspaces</span>
           </Link>
 
           <span className={styles.sectionLabel}>GESTIÓN</span>
@@ -79,11 +102,12 @@ export default function MainLayout({ children }: MainLayoutProps) {
             href="/accounts"
             onClick={closeMobileMenu}
             className={`${styles.navItem} ${
-              pathname === "/accounts" ? styles.active : ""
+              isActive("/accounts") ? styles.active : ""
             }`}
             title="Cuentas"
+            aria-current={isActive("/accounts") ? "page" : undefined}
           >
-            <span className={styles.navIcon}>▣</span>
+            <span className={styles.navIcon} aria-hidden="true">▣</span>
             <span className={styles.navLabel}>Cuentas</span>
           </Link>
 
@@ -91,19 +115,17 @@ export default function MainLayout({ children }: MainLayoutProps) {
             href="/transactions"
             onClick={closeMobileMenu}
             className={`${styles.navItem} ${
-              pathname.startsWith("/transactions") ? styles.active : ""
+              isActive("/transactions") ? styles.active : ""
             }`}
             title="Movimientos"
+            aria-current={isActive("/transactions") ? "page" : undefined}
           >
-            <span className={styles.navIcon}>⇄</span>
+            <span className={styles.navIcon} aria-hidden="true">⇄</span>
             <span className={styles.navLabel}>Movimientos</span>
           </Link>
 
-          <div
-            className={styles.navItemDisabled}
-            title="Categorías"
-          >
-            <span className={styles.navIcon}>▤</span>
+          <div className={styles.navItemDisabled} title="Categorías">
+            <span className={styles.navIcon} aria-hidden="true">▤</span>
             <span className={styles.navLabel}>Categorías</span>
             <span className={styles.comingSoon}>Próximo</span>
           </div>
@@ -111,20 +133,23 @@ export default function MainLayout({ children }: MainLayoutProps) {
           <span className={styles.sectionLabel}>PLANIFICACIÓN</span>
 
           <div className={styles.navItemDisabled} title="Presupuestos">
-            <span className={styles.navIcon}>◷</span>
+            <span className={styles.navIcon} aria-hidden="true">◷</span>
             <span className={styles.navLabel}>Presupuestos</span>
             <span className={styles.comingSoon}>Próximo</span>
           </div>
 
           <div className={styles.navItemDisabled} title="Reportes">
-            <span className={styles.navIcon}>▥</span>
+            <span className={styles.navIcon} aria-hidden="true">▥</span>
             <span className={styles.navLabel}>Reportes</span>
             <span className={styles.comingSoon}>Próximo</span>
           </div>
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.footerInitial}>FM</span>
+          <span className={styles.footerInitial} aria-hidden="true">
+            FM
+          </span>
+
           <div className={styles.footerInfo}>
             <strong>Finance Manager</strong>
             <span>Gestión financiera</span>
@@ -140,6 +165,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
               className={styles.mobileMenuButton}
               onClick={() => setMobileOpen(true)}
               aria-label="Abrir menú"
+              aria-expanded={mobileOpen}
+              aria-controls="main-sidebar"
             >
               ☰
             </button>
@@ -164,9 +191,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   ? "Activar tema oscuro"
                   : "Activar tema claro"
               }
-              title={
-                theme === "light" ? "Tema oscuro" : "Tema claro"
-              }
+              title={theme === "light" ? "Tema oscuro" : "Tema claro"}
             >
               {theme === "light" ? "☾" : "☀"}
             </button>

@@ -3,8 +3,7 @@ import { NextResponse } from "next/server";
 
 import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permission";
 
-import { MembershipModel } from "@/modules/workspaces/membership.model";
-import { UserModel } from "@/modules/users/user.model";
+import { getWorkspaceMembersPaginated } from "@/modules/workspaces/membership.service";
 
 interface RouteContext {
   params: Promise<{
@@ -23,7 +22,6 @@ export async function GET(
   try {
     const { workspaceId } = await params;
 
-    // 1. Validar acceso al workspace.
     const access = await requireWorkspacePermission({
       workspaceId,
       permission: "members:read",
@@ -42,7 +40,6 @@ export async function GET(
       );
     }
 
-    // 2. Validar paginación.
     const { searchParams } = new URL(request.url);
 
     const requestedPage = Number(
@@ -70,89 +67,17 @@ export async function GET(
 
     const page = requestedPage;
     const limit = Math.min(requestedLimit, MAX_LIMIT);
-    const skip = (page - 1) * limit;
 
-    // 3. Consultar membresías del workspace.
-    const [memberships, total] = await Promise.all([
-      MembershipModel.find({
-        workspaceId,
-      })
-        .select("userId role status joinedAt createdAt")
-        .sort({ createdAt: 1, _id: 1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-
-      MembershipModel.countDocuments({
-        workspaceId,
-      }),
-    ]);
-
-    if (memberships.length === 0) {
-      return NextResponse.json({
-        success: true,
-        data: [],
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit),
-        },
-      });
-    }
-
-    // 4. Consultar perfiles de los miembros.
-    const userIds = memberships.map(
-      (membership) => membership.userId
-    );
-
-    const users = await UserModel.find({
-      _id: { $in: userIds },
-    })
-      .select("name email avatar status")
-      .lean();
-
-    const userMap = new Map(
-      users.map((user) => [
-        user._id.toString(),
-        user,
-      ])
-    );
-
-    // 5. Combinar información de usuario y membresía.
-    const data = memberships.flatMap((membership) => {
-      const user = userMap.get(
-        membership.userId.toString()
-      );
-
-      if (!user) {
-        return [];
-      }
-
-      return [
-        {
-          id: user._id.toString(),
-          name: user.name,
-          email: user.email,
-          avatar: user.avatar,
-          userStatus: user.status,
-          role: membership.role,
-          membershipStatus: membership.status,
-          joinedAt: membership.joinedAt,
-          createdAt: membership.createdAt,
-        },
-      ];
+    const result = await getWorkspaceMembersPaginated({
+      workspaceId,
+      requesterId: access.user._id.toString(),
+      page,
+      limit,
     });
 
     return NextResponse.json({
       success: true,
-      data,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
+      ...result,
     });
   } catch (error) {
     console.error(
@@ -160,12 +85,45 @@ export async function GET(
       error
     );
 
+    const errorCode =
+      error instanceof Error ? error.message : "";
+
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El ID del workspace no es válido.",
+        status: 400,
+      },
+      INVALID_REQUESTER_ID: {
+        message: "El ID del usuario no es válido.",
+        status: 400,
+      },
+      INVALID_PAGINATION: {
+        message: "Los parámetros de paginación no son válidos.",
+        status: 400,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+      WORKSPACE_ACCESS_DENIED: {
+        message: "No tienes acceso a este workspace.",
+        status: 403,
+      },
+    };
+
+    const knownError = errors[errorCode];
+
     return NextResponse.json(
       {
         success: false,
-        message: "Error al consultar los miembros del workspace.",
+        message:
+          knownError?.message ??
+          "Error al consultar los miembros del workspace.",
       },
-      { status: 500 }
+      { status: knownError?.status ?? 500 }
     );
   }
 }

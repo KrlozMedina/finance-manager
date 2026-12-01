@@ -1,15 +1,14 @@
 
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { Types } from "mongoose";
 
 import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permission";
-import { connectDB } from "@/lib/mongodb/connection";
-import { WorkspaceModel } from "@/modules/workspaces/workspace.model";
 
-import mongoose from "mongoose";
-import { cookies } from "next/headers";
-
-import { InvitationModel } from "@/modules/workspaces/invitation.model";
-import { MembershipModel } from "@/modules/workspaces/membership.model";
+import {
+  deleteWorkspace,
+  updateWorkspace,
+} from "@/modules/workspaces/workspace.service";
 
 interface RouteContext {
   params: Promise<{
@@ -17,44 +16,116 @@ interface RouteContext {
   }>;
 }
 
+const WORKSPACE_FIELDS = [
+  "name",
+  "defaultCurrency",
+  "settings",
+] as const;
+
+const SETTINGS_FIELDS = [
+  "timezone",
+  "allowMemberInvites",
+] as const;
+
+function getErrorCode(error: unknown): string {
+  return error instanceof Error ? error.message : "";
+}
+
+function isValidWorkspaceId(id: string): boolean {
+  return Types.ObjectId.isValid(id);
+}
+
+function invalidWorkspaceIdResponse() {
+  return NextResponse.json(
+    {
+      success: false,
+      message: "El ID del workspace no es válido.",
+    },
+    { status: 400 }
+  );
+}
+
 export async function GET(
   _request: Request,
   { params }: RouteContext
 ) {
-  const { workspaceId } = await params;
+  try {
+    const { workspaceId } = await params;
 
-  const access = await requireWorkspacePermission({
-    workspaceId,
-    permission: "workspace:read",
-  });
+    if (!isValidWorkspaceId(workspaceId)) {
+      return invalidWorkspaceIdResponse();
+    }
 
-  if (!access.authorized) {
+    const access = await requireWorkspacePermission({
+      workspaceId,
+      permission: "workspace:read",
+    });
+
+    if (!access.authorized) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            access.reason === "UNAUTHORIZED"
+              ? "No tienes acceso a este workspace."
+              : "No tienes permisos para consultar este workspace.",
+        },
+        {
+          status: access.reason === "UNAUTHORIZED" ? 401 : 403,
+        }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: access.workspace._id.toString(),
+        name: access.workspace.name,
+        type: access.workspace.type,
+        defaultCurrency: access.workspace.defaultCurrency,
+        settings: access.workspace.settings,
+        role: access.membership.role,
+      },
+    });
+  } catch (error) {
+    console.error("[WORKSPACE GET]", error);
+
+    const errorCode = getErrorCode(error);
+
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El ID del workspace no es válido.",
+        status: 400,
+      },
+      INVALID_USER_ID: {
+        message: "El ID del usuario no es válido.",
+        status: 400,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+      WORKSPACE_ACCESS_DENIED: {
+        message: "No tienes acceso a este workspace.",
+        status: 403,
+      },
+    };
+
+    const knownError = errors[errorCode];
+
     return NextResponse.json(
       {
         success: false,
         message:
-          access.reason === "UNAUTHORIZED"
-            ? "No tienes acceso a este workspace."
-            : "No tienes permisos para consultar este workspace.",
+          knownError?.message ??
+          "Error al consultar el workspace.",
       },
-      {
-        status:
-          access.reason === "UNAUTHORIZED" ? 401 : 403,
-      }
+      { status: knownError?.status ?? 500 }
     );
   }
-
-  return NextResponse.json({
-    success: true,
-    data: {
-      id: access.workspace._id.toString(),
-      name: access.workspace.name,
-      type: access.workspace.type,
-      defaultCurrency: access.workspace.defaultCurrency,
-      settings: access.workspace.settings,
-      role: access.membership.role,
-    },
-  });
 }
 
 export async function PATCH(
@@ -63,6 +134,10 @@ export async function PATCH(
 ) {
   try {
     const { workspaceId } = await params;
+
+    if (!isValidWorkspaceId(workspaceId)) {
+      return invalidWorkspaceIdResponse();
+    }
 
     const access = await requireWorkspacePermission({
       workspaceId,
@@ -79,8 +154,7 @@ export async function PATCH(
               : "No tienes permisos para modificar este workspace.",
         },
         {
-          status:
-            access.reason === "UNAUTHORIZED" ? 401 : 403,
+          status: access.reason === "UNAUTHORIZED" ? 401 : 403,
         }
       );
     }
@@ -102,14 +176,12 @@ export async function PATCH(
     }
 
     const data = body as Record<string, unknown>;
-    const allowedFields = [
-      "name",
-      "defaultCurrency",
-      "settings",
-    ];
 
     const unknownFields = Object.keys(data).filter(
-      (field) => !allowedFields.includes(field)
+      (field) =>
+        !WORKSPACE_FIELDS.includes(
+          field as (typeof WORKSPACE_FIELDS)[number]
+        )
     );
 
     if (unknownFields.length > 0) {
@@ -132,8 +204,8 @@ export async function PATCH(
       );
     }
 
-    // Validar nombre.
     let name: string | undefined;
+    let defaultCurrency: string | undefined;
 
     if (data.name !== undefined) {
       if (
@@ -153,9 +225,6 @@ export async function PATCH(
       name = data.name.trim();
     }
 
-    // Validar moneda.
-    let defaultCurrency: string | undefined;
-
     if (data.defaultCurrency !== undefined) {
       if (
         typeof data.defaultCurrency !== "string" ||
@@ -173,9 +242,12 @@ export async function PATCH(
       defaultCurrency = data.defaultCurrency.toUpperCase();
     }
 
-    // Validar configuración.
-    let timezone: string | undefined;
-    let allowMemberInvites: boolean | undefined;
+    let settings:
+      | {
+          timezone?: string;
+          allowMemberInvites?: boolean;
+        }
+      | undefined;
 
     if (data.settings !== undefined) {
       if (
@@ -192,15 +264,13 @@ export async function PATCH(
         );
       }
 
-      const settings = data.settings as Record<string, unknown>;
+      const settingsData = data.settings as Record<string, unknown>;
 
-      const allowedSettings = [
-        "timezone",
-        "allowMemberInvites",
-      ];
-
-      const unknownSettings = Object.keys(settings).filter(
-        (field) => !allowedSettings.includes(field)
+      const unknownSettings = Object.keys(settingsData).filter(
+        (field) =>
+          !SETTINGS_FIELDS.includes(
+            field as (typeof SETTINGS_FIELDS)[number]
+          )
       );
 
       if (unknownSettings.length > 0) {
@@ -213,7 +283,7 @@ export async function PATCH(
         );
       }
 
-      if (Object.keys(settings).length === 0) {
+      if (Object.keys(settingsData).length === 0) {
         return NextResponse.json(
           {
             success: false,
@@ -223,10 +293,12 @@ export async function PATCH(
         );
       }
 
-      if (settings.timezone !== undefined) {
+      settings = {};
+
+      if (settingsData.timezone !== undefined) {
         if (
-          typeof settings.timezone !== "string" ||
-          settings.timezone.trim().length === 0
+          typeof settingsData.timezone !== "string" ||
+          settingsData.timezone.trim().length === 0
         ) {
           return NextResponse.json(
             {
@@ -237,25 +309,11 @@ export async function PATCH(
           );
         }
 
-        try {
-          new Intl.DateTimeFormat("en-US", {
-            timeZone: settings.timezone,
-          }).format();
-        } catch {
-          return NextResponse.json(
-            {
-              success: false,
-              message: "La zona horaria indicada no existe.",
-            },
-            { status: 400 }
-          );
-        }
-
-        timezone = settings.timezone;
+        settings.timezone = settingsData.timezone.trim();
       }
 
-      if (settings.allowMemberInvites !== undefined) {
-        if (typeof settings.allowMemberInvites !== "boolean") {
+      if (settingsData.allowMemberInvites !== undefined) {
+        if (typeof settingsData.allowMemberInvites !== "boolean") {
           return NextResponse.json(
             {
               success: false,
@@ -265,44 +323,20 @@ export async function PATCH(
           );
         }
 
-        allowMemberInvites = settings.allowMemberInvites;
+        settings.allowMemberInvites =
+          settingsData.allowMemberInvites;
       }
     }
 
-    await connectDB();
-
-    const workspace = await WorkspaceModel.findById(workspaceId);
-
-    if (!workspace) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "No se encontró el workspace.",
-        },
-        { status: 404 }
-      );
-    }
-
-    if (name !== undefined) {
-      workspace.name = name;
-    }
-
-    if (defaultCurrency !== undefined) {
-      workspace.defaultCurrency = defaultCurrency;
-    }
-
-    if (timezone !== undefined) {
-      workspace.set("settings.timezone", timezone);
-    }
-
-    if (allowMemberInvites !== undefined) {
-      workspace.set(
-        "settings.allowMemberInvites",
-        allowMemberInvites
-      );
-    }
-
-    await workspace.save();
+    const workspace = await updateWorkspace(
+      workspaceId,
+      access.user._id.toString(),
+      {
+        name,
+        defaultCurrency,
+        settings,
+      }
+    );
 
     return NextResponse.json({
       success: true,
@@ -317,25 +351,70 @@ export async function PATCH(
   } catch (error) {
     console.error("[WORKSPACE PATCH]", error);
 
+    const errorCode = getErrorCode(error);
+
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El ID del workspace no es válido.",
+        status: 400,
+      },
+      INVALID_USER_ID: {
+        message: "El ID del usuario no es válido.",
+        status: 400,
+      },
+      INVALID_WORKSPACE_NAME: {
+        message: "El nombre debe tener entre 2 y 100 caracteres.",
+        status: 400,
+      },
+      INVALID_WORKSPACE_CURRENCY: {
+        message: "La moneda debe tener un código válido de tres letras.",
+        status: 400,
+      },
+      INVALID_WORKSPACE_TIMEZONE: {
+        message: "La zona horaria indicada no existe.",
+        status: 400,
+      },
+      EMPTY_WORKSPACE_UPDATE: {
+        message: "No se proporcionaron campos para actualizar.",
+        status: 400,
+      },
+      WORKSPACE_UPDATE_FORBIDDEN: {
+        message: "No tienes permisos para modificar este workspace.",
+        status: 403,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+    };
+
+    const knownError = errors[errorCode];
+
     return NextResponse.json(
       {
         success: false,
-        message: "Error al actualizar el workspace.",
+        message:
+          knownError?.message ??
+          "Error al actualizar el workspace.",
       },
-      { status: 500 }
+      { status: knownError?.status ?? 500 }
     );
   }
 }
-
 
 export async function DELETE(
   _request: Request,
   { params }: RouteContext
 ) {
-  const session = await mongoose.startSession();
-
   try {
     const { workspaceId } = await params;
+
+    if (!isValidWorkspaceId(workspaceId)) {
+      return invalidWorkspaceIdResponse();
+    }
 
     const access = await requireWorkspacePermission({
       workspaceId,
@@ -352,8 +431,7 @@ export async function DELETE(
               : "No tienes permisos para eliminar este workspace.",
         },
         {
-          status:
-            access.reason === "UNAUTHORIZED" ? 401 : 403,
+          status: access.reason === "UNAUTHORIZED" ? 401 : 403,
         }
       );
     }
@@ -368,63 +446,19 @@ export async function DELETE(
       );
     }
 
-    const now = new Date();
-    const ownerId = access.user._id;
+    const result = await deleteWorkspace(
+      workspaceId,
+      access.user._id.toString()
+    );
 
-    await session.withTransaction(async () => {
-      // Verificar nuevamente que el usuario siga siendo OWNER.
-      const ownerMembership = await MembershipModel.findOne({
-        workspaceId,
-        userId: ownerId,
-        role: "OWNER",
-        status: "active",
-      }).session(session);
-
-      if (!ownerMembership) {
-        throw new Error("OWNER_NOT_FOUND");
-      }
-
-      // Eliminación lógica.
-      const workspace = await WorkspaceModel.findOneAndUpdate(
-        {
-          _id: workspaceId,
-          type: "shared",
-          deletedAt: null,
-        },
-        {
-          $set: { deletedAt: now },
-        },
-        {
-          new: true,
-          session,
-        }
-      );
-
-      if (!workspace) {
-        throw new Error("WORKSPACE_NOT_FOUND");
-      }
-
-      // Revocar invitaciones pendientes.
-      await InvitationModel.updateMany(
-        {
-          workspaceId,
-          status: "pending",
-        },
-        {
-          $set: {
-            status: "revoked",
-            revokedAt: now,
-          },
-        },
-        { session }
-      );
-    });
-
-    // Eliminar cookie si este workspace estaba seleccionado.
     const cookieStore = await cookies();
 
+    const activeWorkspaceId = cookieStore.get(
+      "fm_active_workspace"
+    )?.value;
+
     if (
-      cookieStore.get("fm_active_workspace")?.value === workspaceId
+      activeWorkspaceId === access.workspace._id.toString()
     ) {
       cookieStore.delete("fm_active_workspace");
     }
@@ -432,44 +466,53 @@ export async function DELETE(
     return NextResponse.json({
       success: true,
       message: "Workspace eliminado correctamente.",
-      data: {
-        workspaceId,
-        deletedAt: now,
-      },
+      data: result,
     });
   } catch (error) {
     console.error("[WORKSPACE DELETE]", error);
 
-    if (error instanceof Error) {
-      if (error.message === "OWNER_NOT_FOUND") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Solo el propietario actual puede eliminar el workspace.",
-          },
-          { status: 403 }
-        );
-      }
+    const errorCode = getErrorCode(error);
 
-      if (error.message === "WORKSPACE_NOT_FOUND") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "El workspace no existe o ya fue eliminado.",
-          },
-          { status: 404 }
-        );
-      }
-    }
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
+      INVALID_WORKSPACE_ID: {
+        message: "El ID del workspace no es válido.",
+        status: 400,
+      },
+      INVALID_REQUESTER_ID: {
+        message: "El ID del usuario no es válido.",
+        status: 400,
+      },
+      OWNER_NOT_FOUND: {
+        message: "Solo el propietario actual puede eliminar el workspace.",
+        status: 403,
+      },
+      WORKSPACE_NOT_FOUND: {
+        message: "No se encontró el workspace.",
+        status: 404,
+      },
+      PERSONAL_WORKSPACE_CANNOT_BE_DELETED: {
+        message: "No se permite eliminar un workspace personal.",
+        status: 409,
+      },
+      WORKSPACE_ALREADY_DELETED: {
+        message: "El workspace ya fue eliminado.",
+        status: 409,
+      },
+    };
+
+    const knownError = errors[errorCode];
 
     return NextResponse.json(
       {
         success: false,
-        message: "Error al eliminar el workspace.",
+        message:
+          knownError?.message ??
+          "Error al eliminar el workspace.",
       },
-      { status: 500 }
+      { status: knownError?.status ?? 500 }
     );
-  } finally {
-    await session.endSession();
   }
 }

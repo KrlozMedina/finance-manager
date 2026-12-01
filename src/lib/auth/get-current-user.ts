@@ -1,6 +1,8 @@
 
 import "server-only";
 
+import mongoose from "mongoose";
+
 import { auth } from "@/auth";
 import { connectDB } from "@/lib/mongodb/connection";
 import { UserModel } from "@/modules/users/user.model";
@@ -8,13 +10,15 @@ import { UserModel } from "@/modules/users/user.model";
 export async function getCurrentUser() {
   const session = await auth();
 
-  if (!session?.user?.id) {
+  const userId = session?.user?.id;
+
+  if (!userId || !mongoose.isValidObjectId(userId)) {
     return null;
   }
 
   await connectDB();
 
-  const user = await UserModel.findById(session.user.id)
+  const user = await UserModel.findById(userId)
     .select("_id name email avatar preferences status")
     .lean();
 
