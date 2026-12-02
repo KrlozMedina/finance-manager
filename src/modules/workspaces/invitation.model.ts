@@ -1,4 +1,5 @@
 
+
 import {
   InferSchemaType,
   Schema,
@@ -20,7 +21,7 @@ const invitationSchema = new Schema(
       lowercase: true,
       trim: true,
       maxlength: 254,
-      match: /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/,
+      match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
     },
 
     role: {

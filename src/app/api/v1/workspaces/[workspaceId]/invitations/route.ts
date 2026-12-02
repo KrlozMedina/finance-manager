@@ -8,6 +8,8 @@ import {
   getWorkspaceInvitations,
 } from "@/modules/workspaces/invitation.service";
 
+import mongoose from "mongoose";
+
 interface RouteContext {
   params: Promise<{
     workspaceId: string;
@@ -131,6 +133,16 @@ export async function POST(
 
     const errorCode =
       error instanceof Error ? error.message : "";
+
+    if (error instanceof mongoose.Error.ValidationError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Los datos de la invitación no son válidos.",
+        },
+        { status: 400 }
+      );
+    }
 
     const errors: Record<
       string,

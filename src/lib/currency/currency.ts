@@ -1,8 +1,29 @@
+export interface CurrencyOption {
+  code: string;
+  name: string;
+  symbol: string;
+}
+
+export const CURRENCIES: CurrencyOption[] = [
+  { code: "COP", name: "Peso colombiano", symbol: "$" },
+  { code: "USD", name: "Dólar estadounidense", symbol: "$" },
+  { code: "EUR", name: "Euro", symbol: "€" },
+  { code: "MXN", name: "Peso mexicano", symbol: "$" },
+  { code: "BRL", name: "Real brasileño", symbol: "R$" },
+  { code: "PEN", name: "Sol peruano", symbol: "S/" },
+  { code: "CLP", name: "Peso chileno", symbol: "$" },
+  { code: "ARS", name: "Peso argentino", symbol: "$" },
+  { code: "GBP", name: "Libra esterlina", symbol: "£" },
+  { code: "CAD", name: "Dólar canadiense", symbol: "$" },
+  { code: "AUD", name: "Dólar australiano", symbol: "$" },
+  { code: "JPY", name: "Yen japonés", symbol: "¥" },
+  { code: "CHF", name: "Franco suizo", symbol: "CHF" },
+];
 
 const CURRENCY_EXPONENTS: Record<string, number> = {
   BIF: 0,
   CLP: 0,
-  COP: 0,
+  COP: 2,
   DJF: 0,
   GNF: 0,
   ISK: 0,
@@ -36,7 +57,7 @@ export function toMinorUnits(
   amount: string,
   currency: string
 ): number {
-  const normalized = amount.trim();
+  const normalized = amount.trim().replace(",", ".");
 
   if (!/^\d+(\.\d+)?$/.test(normalized)) {
     throw new Error("El importe debe ser un número decimal válido.");
@@ -64,7 +85,6 @@ export function toMinorUnits(
 
   return Number(minorUnits);
 }
-
 
 export function fromMinorUnits(
   amountMinor: number,
@@ -99,13 +119,14 @@ export function formatCurrency(
   currency: string,
   locale = "es-CO"
 ): string {
-  const amount = Number(
-    fromMinorUnits(amountMinor, currency)
-  );
+  const exponent = getCurrencyExponent(currency);
+  const amount = Number(fromMinorUnits(amountMinor, currency));
 
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: currency.toUpperCase(),
+    minimumFractionDigits: 0,
+    maximumFractionDigits: exponent,
   }).format(amount);
 }
 
