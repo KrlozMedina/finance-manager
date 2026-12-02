@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 
 import { toMinorUnits } from "@/lib/currency/currency";
 import styles from "./AccountForm.module.scss";
+import CurrencySelect from "@/components/common/CurrencySelect/CurrencySelect";
 
 type AccountType =
   | "bank"
@@ -268,17 +269,13 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
         <div className={styles.grid}>
           <div className={styles.field}>
             <label htmlFor="account-currency">Moneda</label>
-            <input
+
+            <CurrencySelect
               id="account-currency"
               value={currency}
-              onChange={(event) =>
-                setCurrency(event.target.value.toUpperCase().slice(0, 3))
-              }
-              placeholder="COP"
-              minLength={3}
-              maxLength={3}
-              pattern="[A-Za-z]{3}"
-              required
+              onChange={setCurrency}
+              disabled={submitting}
+              placeholder="Buscar moneda..."
             />
           </div>
 
