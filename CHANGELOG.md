@@ -1,11 +1,11 @@
 # Changelog
 
-## [0.2.0-beta.2](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0-beta.1...finance-manager-v0.2.0-beta.2) (2026-12-02)
+## [0.2.0](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0-beta.1...finance-manager-v0.2.0) (2026-12-01)
 
 
-### Bug Fixes
+### Miscellaneous Chores
 
-* correct account decimals, currency selector and workspace invitations ([b275381](https://github.com/KrlozMedina/finance-manager/commit/b2753813babc27ffc32777d71d6de1ce27d3cd24))
+* prepare stable release 0.2.0 ([af7ba4c](https://github.com/KrlozMedina/finance-manager/commit/af7ba4c5ee2d78e852f88d6099dd119489226f83))
 
 ## [0.2.0-beta.1](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0-beta...finance-manager-v0.2.0-beta.1) (2026-12-01)
 
