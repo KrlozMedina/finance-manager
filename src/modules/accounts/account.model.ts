@@ -16,7 +16,7 @@ const accountDetailsSchema = new Schema(
 
     creditLimitMinor: {
       type: Number,
-      min: 0,
+      min: 1,
       default: null,
       validate: {
         validator: (value: number | null) =>
@@ -148,6 +148,40 @@ const accountSchema = new Schema(
     collection: "accounts",
   }
 );
+
+accountSchema.pre("validate", function () {
+  const creditFields = [
+    "last4",
+    "creditLimitMinor",
+    "cutoffDay",
+    "paymentDay",
+  ] as const;
+
+  if (this.type !== "credit_card") {
+    const hasCreditDetails = creditFields.some(
+      (field) => this.details?.[field] != null
+    );
+
+    if (hasCreditDetails) {
+      this.invalidate(
+        "details",
+        "Los datos de crédito solo aplican a tarjetas de crédito."
+      );
+    }
+
+    return;
+  }
+
+  if (
+    !Number.isSafeInteger(this.details?.creditLimitMinor) ||
+    this.details.creditLimitMinor! <= 0
+  ) {
+    this.invalidate(
+      "details.creditLimitMinor",
+      "La tarjeta debe tener un límite de crédito mayor que cero."
+    );
+  }
+});
 
 // Consultar cuentas activas o archivadas.
 accountSchema.index({

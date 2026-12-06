@@ -10,6 +10,7 @@ import styles from "./AccountDetails.module.scss";
 import TransactionForm, { type EditableTransactionInput } from "@/components/transactions/TransactionForm";
 import CardRefundForm, { type RefundablePurchase } from "@/components/transactions/CardRefundForm";
 import { useWorkspace } from "@/contexts/WorkspaceProvider";
+import Button from "@/components/ui/Button";
 
 interface AccountWithBalance extends AccountCardData {
   balanceMinor: number;
@@ -422,9 +423,9 @@ export default function AccountDetails() {
     return (
       <section className={styles.container}>
         <p className={styles.error}>{error || "No se encontró la cuenta."}</p>
-        <button type="button" onClick={() => router.push("/accounts")}>
+        <Button type="button" onClick={() => router.push("/accounts")}>
           Volver a mis cuentas
-        </button>
+        </Button>
       </section>
     );
   }
@@ -519,13 +520,13 @@ export default function AccountDetails() {
           </div>
         </div>
       )}
-      <button
+      <Button
         type="button"
         className={styles.backButton}
         onClick={() => router.push("/accounts")}
       >
         ← Volver a mis cuentas
-      </button>
+      </Button>
 
       <header className={styles.header}>
         <div>
@@ -539,18 +540,18 @@ export default function AccountDetails() {
         <div className={styles.headerActions}>
           {account.status === "active" && account.type === "credit_card" && (
             <>
-              <button type="button" className={styles.purchaseButton} onClick={() => setShowPurchaseForm(true)}>
+              <Button type="button" className={styles.purchaseButton} onClick={() => setShowPurchaseForm(true)}>
                 Registrar compra
-              </button>
-              <button type="button" className={styles.purchaseButton} onClick={() => setShowCardPaymentForm(true)}>
+              </Button>
+              <Button type="button" className={styles.purchaseButton} onClick={() => setShowCardPaymentForm(true)}>
                 Registrar pago
-              </button>
+              </Button>
             </>
           )}
           {account.status === "active" &&
             (account.type === "loan_liability" ||
               account.type === "loan_receivable") && (
-              <button
+              <Button
                 type="button"
                 className={styles.purchaseButton}
                 onClick={() => {
@@ -559,7 +560,7 @@ export default function AccountDetails() {
                 }}
               >
                 Registrar transferencia
-              </button>
+              </Button>
             )}
 
           {account.status === "active" &&
@@ -567,7 +568,7 @@ export default function AccountDetails() {
             account.type !== "loan_liability" &&
             account.type !== "loan_receivable" && (
               <>
-                <button
+                <Button
                   type="button"
                   className={styles.purchaseButton}
                   onClick={() => {
@@ -576,8 +577,8 @@ export default function AccountDetails() {
                   }}
                 >
                   Registrar gasto
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   className={styles.purchaseButton}
                   onClick={() => {
@@ -586,7 +587,7 @@ export default function AccountDetails() {
                   }}
                 >
                   Registrar ingreso
-                </button>
+                </Button>
               </>
             )}
           <span className={styles.status}>
@@ -739,9 +740,9 @@ export default function AccountDetails() {
             />
           </label>
 
-          <button type="button" onClick={resetFilters}>
+          <Button type="button" onClick={resetFilters}>
             Limpiar filtros
-          </button>
+          </Button>
         </div>
 
         {error && <p className={styles.error}>{error}</p>}
@@ -859,13 +860,13 @@ export default function AccountDetails() {
                         {account.type === "credit_card" &&
                           transaction.type === "card_purchase" &&
                           transaction.status === "confirmed" && (
-                            <button
+                            <Button
                               type="button"
                               className={styles.purchaseButton}
                               onClick={() => setSelectedPurchaseForRefund(transaction)}
                             >
                               Solicitar reembolso
-                            </button>
+                            </Button>
                           )}
                         {transaction.status === "pending" && (
                           <div>
@@ -875,16 +876,16 @@ export default function AccountDetails() {
                               transaction.type === "transfer" ||
                               transaction.type === "card_purchase"
                             ) && (
-                              <button
+                              <Button
                                 type="button"
                                 className={styles.purchaseButton}
                                 disabled={confirmingRefundId === transaction.id}
                                 onClick={() => setEditingTransaction(transaction as EditableTransactionInput)}
                               >
                                 Editar
-                              </button>
+                              </Button>
                             )}
-                            <button
+                            <Button
                               type="button"
                               className={styles.purchaseButton}
                               disabled={confirmingRefundId === transaction.id}
@@ -895,8 +896,8 @@ export default function AccountDetails() {
                               {confirmingRefundId === transaction.id
                                 ? "Procesando..."
                                 : "Confirmar"}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
                               className={styles.purchaseButton}
                               disabled={confirmingRefundId === transaction.id}
@@ -905,8 +906,8 @@ export default function AccountDetails() {
                               }
                             >
                               Cancelar
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
                               className={styles.purchaseButton}
                               disabled={confirmingRefundId === transaction.id}
@@ -915,7 +916,7 @@ export default function AccountDetails() {
                               }
                             >
                               Eliminar
-                            </button>
+                            </Button>
                           </div>
                         )}
                       </td>
@@ -952,7 +953,7 @@ export default function AccountDetails() {
 
         {pagination.totalPages > 1 && (
           <div className={styles.pagination}>
-            <button
+            <Button
               type="button"
               disabled={pagination.page <= 1 || loadingTransactions}
               onClick={() =>
@@ -963,13 +964,13 @@ export default function AccountDetails() {
               }
             >
               Anterior
-            </button>
+            </Button>
 
             <span>
               Página {pagination.page} de {pagination.totalPages}
             </span>
 
-            <button
+            <Button
               type="button"
               disabled={
                 pagination.page >= pagination.totalPages ||
@@ -983,7 +984,7 @@ export default function AccountDetails() {
               }
             >
               Siguiente
-            </button>
+            </Button>
           </div>
         )}
       </section>

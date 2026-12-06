@@ -409,6 +409,19 @@ transactionSchema.pre("validate", function () {
     );
   }
 
+  // La cuenta de origen y la tarjeta deben ser diferentes.
+  if (
+    isCardPayment &&
+    this.creditCardAccountId &&
+    this.accountId &&
+    this.creditCardAccountId.equals(this.accountId)
+  ) {
+    this.invalidate(
+      "creditCardAccountId",
+      "La cuenta de origen y la tarjeta deben ser diferentes."
+    );
+  }
+
   // Solo los pagos pueden utilizar creditCardAccountId.
   if (!isCardPayment && this.creditCardAccountId) {
     this.invalidate(

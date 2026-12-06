@@ -9,6 +9,7 @@
 
 .fullPage {
   min-height: 60vh;
+  width: 100%;
 }
 
 .spinner {
@@ -48,6 +49,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spinner {
-    animation-duration: 1.5s;
+    animation: none;
+    border-top-color: var(--color-primary);
   }
 }

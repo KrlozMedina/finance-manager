@@ -77,7 +77,7 @@ export default function Select({
           aria-invalid={error ? true : props["aria-invalid"]}
           aria-describedby={describedBy}
         >
-          <option value="" disabled>
+          <option value="" disabled >
             {placeholder}
           </option>
 

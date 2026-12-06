@@ -9,6 +9,7 @@ import { UserModel } from "@/modules/users/user.model";
 import { AuthAccountModel } from "@/modules/users/auth-account.model";
 import { WorkspaceModel } from "@/modules/workspaces/workspace.model";
 import { MembershipModel } from "@/modules/workspaces/membership.model";
+import { createDefaultCategories } from "@/modules/categories/category.defaults";
 
 declare module "next-auth" {
   interface Session {
@@ -74,6 +75,13 @@ async function ensurePersonalWorkspace(
   ) {
     throw new Error("INVALID_PERSONAL_WORKSPACE_MEMBERSHIP");
   }
+
+  // Inicializar categorías predeterminadas si no existen.
+  await createDefaultCategories({
+    workspaceId: workspace._id,
+    userId,
+    session,
+  });
 }
 
 export const {

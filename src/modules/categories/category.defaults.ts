@@ -158,6 +158,7 @@ const DEFAULT_CATEGORIES: Record<CategoryType, DefaultCategory[]> = {
   ],
 };
 
+
 export async function createDefaultCategories({
   workspaceId,
   userId,
@@ -167,10 +168,16 @@ export async function createDefaultCategories({
     const parents = DEFAULT_CATEGORIES[type];
 
     for (const parent of parents) {
-      const [createdParent] = await CategoryModel.create(
-        [
-          {
+      // Crear o recuperar la categoría principal.
+      const createdParent = await CategoryModel.findOneAndUpdate(
+        {
+          workspaceId,
+          key: parent.key,
+        },
+        {
+          $setOnInsert: {
             workspaceId,
+            key: parent.key,
             name: parent.name,
             type,
             parentId: null,
@@ -178,29 +185,58 @@ export async function createDefaultCategories({
             color: parent.color,
             createdBy: userId,
           },
-        ],
-        { session }
+        },
+        {
+          upsert: true,
+          new: true,
+          session,
+          setDefaultsOnInsert: true,
+        }
       );
+
+      if (!createdParent) {
+        throw new Error(
+          `No se pudo inicializar la categoría: ${parent.key}`
+        );
+      }
 
       if (!parent.children?.length) {
         continue;
       }
 
-      await CategoryModel.create(
-        parent.children.map((child) => ({
-          workspaceId,
-          name: child.name,
-          type,
-          parentId: createdParent._id,
-          icon: child.icon,
-          color: child.color,
-          createdBy: userId,
-        })),
-        {
-          session,
-          ordered: true,
+      // Crear o recuperar cada subcategoría.
+      for (const child of parent.children) {
+        const createdChild = await CategoryModel.findOneAndUpdate(
+          {
+            workspaceId,
+            key: child.key,
+          },
+          {
+            $setOnInsert: {
+              workspaceId,
+              key: child.key,
+              name: child.name,
+              type,
+              parentId: createdParent._id,
+              icon: child.icon,
+              color: child.color,
+              createdBy: userId,
+            },
+          },
+          {
+            upsert: true,
+            new: true,
+            session,
+            setDefaultsOnInsert: true,
+          }
+        );
+
+        if (!createdChild) {
+          throw new Error(
+            `No se pudo inicializar la subcategoría: ${child.key}`
+          );
         }
-      );
+      }
     }
   }
 }

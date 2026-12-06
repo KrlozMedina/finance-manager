@@ -133,7 +133,13 @@ ledgerEntrySchema.index(
     unique: true,
     partialFilterExpression: {
       type: {
-        $in: ["transaction", "transfer_out", "transfer_in", "fee"],
+        $in: [
+          "transaction",
+          "transfer_out",
+          "transfer_in",
+          "fee",
+          "adjustment",
+        ],
       },
     },
   }

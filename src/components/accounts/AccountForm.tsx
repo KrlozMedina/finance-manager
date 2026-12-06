@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 import { toMinorUnits } from "@/lib/currency/currency";
 import styles from "./AccountForm.module.scss";
 import CurrencySelect from "@/components/common/CurrencySelect/CurrencySelect";
+import Button from "@/components/ui/Button";
 
 type AccountType =
   | "bank"
@@ -200,28 +201,7 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
     <form
       className={styles.form}
       onSubmit={handleSubmit}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="account-form-title"
     >
-      <header className={styles.header}>
-        <div>
-          <span className={styles.eyebrow}>GESTIÓN FINANCIERA</span>
-          <h2 id="account-form-title">Nueva cuenta</h2>
-          <p>Registra una cuenta y configura su saldo inicial.</p>
-        </div>
-
-        <button
-          className={styles.closeButton}
-          type="button"
-          onClick={onClose}
-          disabled={submitting}
-          aria-label="Cerrar formulario"
-        >
-          ×
-        </button>
-      </header>
-
       <div className={styles.fields}>
         <div className={styles.field}>
           <label htmlFor="account-type">Tipo de cuenta</label>
@@ -403,22 +383,22 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
       )}
 
       <footer className={styles.actions}>
-        <button
+        <Button
           className={styles.secondaryButton}
           type="button"
           onClick={onClose}
           disabled={submitting}
         >
           Cancelar
-        </button>
+        </Button>
 
-        <button
+        <Button
           className={styles.primaryButton}
           type="submit"
           disabled={submitting}
         >
           {submitting ? "Guardando..." : "Crear cuenta"}
-        </button>
+        </Button>
       </footer>
     </form>
   );

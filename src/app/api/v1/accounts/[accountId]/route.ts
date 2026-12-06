@@ -8,6 +8,7 @@ import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permiss
 import { connectDB } from "@/lib/mongodb/connection";
 
 import { AccountModel } from "@/modules/accounts/account.model";
+import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
 
 type RouteContext = {
   params: Promise<{ accountId: string }>;
@@ -288,6 +289,13 @@ export async function PATCH(
 
       for (const [field, value] of Object.entries(details)) {
         if (value === null) {
+          if (field === "creditLimitMinor") {
+            return NextResponse.json(
+              { success: false, message: "El límite de crédito no puede ser null." },
+              { status: 400 }
+            );
+          }
+
           updates[`details.${field}`] = null;
           continue;
         }
@@ -303,7 +311,7 @@ export async function PATCH(
           if (
             typeof value !== "number" ||
             !Number.isSafeInteger(value) ||
-            value < 0
+            value <= 0
           ) {
             return NextResponse.json(
               { success: false, message: "El límite de crédito no es válido." },
@@ -326,6 +334,7 @@ export async function PATCH(
       }
 
       const creditFields = [
+        "last4",
         "creditLimitMinor",
         "cutoffDay",
         "paymentDay",
@@ -342,6 +351,51 @@ export async function PATCH(
           },
           { status: 400 }
         );
+      }
+
+      if (
+        account.type === "credit_card" &&
+        typeof details.creditLimitMinor === "number"
+      ) {
+        const [ledgerBalance] = await LedgerEntryModel.aggregate([
+          {
+            $match: {
+              workspaceId: account.workspaceId,
+              accountId: account._id,
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              balanceMinor: { $sum: "$amountMinor" },
+            },
+          },
+        ]);
+
+        const balanceMinor = ledgerBalance?.balanceMinor ?? 0;
+
+        if (!Number.isSafeInteger(balanceMinor)) {
+          return NextResponse.json(
+            { success: false, message: "No se pudo verificar el saldo de la tarjeta." },
+            { status: 500 }
+          );
+        }
+
+        const usedCreditMinor = Math.max(0, -balanceMinor);
+
+        if (details.creditLimitMinor < usedCreditMinor) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "El límite de crédito no puede ser inferior a la deuda actual.",
+              data: {
+                usedCreditMinor,
+                requestedLimitMinor: details.creditLimitMinor,
+              },
+            },
+            { status: 400 }
+          );
+        }
       }
     }
 

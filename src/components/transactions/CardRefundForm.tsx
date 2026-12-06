@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import styles from "./TransactionForm.module.scss";
 import { formatCurrency, toMinorUnits } from "@/lib/currency/currency";
+import Button from "@/components/ui/Button";
 
 type CategoryRef = string | { id?: string; _id?: string; name?: string };
 
@@ -157,7 +158,7 @@ export default function CardRefundForm({
           <h2>Solicitar reembolso</h2>
           <p>{transaction.description}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Cerrar">×</button>
+        <Button type="button" onClick={onClose} aria-label="Cerrar">×</Button>
       </header>
 
       <section className={styles.section}>
@@ -232,10 +233,10 @@ export default function CardRefundForm({
       {error && <p className={styles.error}>{error}</p>}
 
       <footer className={styles.actions}>
-        <button type="button" onClick={onClose} disabled={saving}>Cancelar</button>
-        <button type="submit" disabled={saving}>
+        <Button type="button" onClick={onClose} disabled={saving}>Cancelar</Button>
+        <Button type="submit" disabled={saving}>
           {saving ? "Enviando..." : "Solicitar reembolso"}
-        </button>
+        </Button>
       </footer>
     </form>
   );

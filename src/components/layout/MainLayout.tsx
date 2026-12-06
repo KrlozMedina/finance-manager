@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTheme } from "@/contexts/ThemeProvider";
 import WorkspaceSelector from "@/components/workspaces/WorkspaceSelector";
 import styles from "./MainLayout.module.scss";
+import Button from "@/components/ui/Button";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -53,7 +54,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
           <span className={styles.brandName}>Finance Manager</span>
 
-          <button
+          <Button
             type="button"
             className={styles.collapseButton}
             onClick={() => setCollapsed((value) => !value)}
@@ -62,7 +63,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
             title={collapsed ? "Expandir menú" : "Contraer menú"}
           >
             {collapsed ? "»" : "«"}
-          </button>
+          </Button>
         </div>
 
         <nav className={styles.navigation}>
@@ -160,7 +161,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
       <div className={styles.main}>
         <header className={styles.header}>
           <div className={styles.headerLeft}>
-            <button
+            <Button
               type="button"
               className={styles.mobileMenuButton}
               onClick={() => setMobileOpen(true)}
@@ -169,7 +170,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               aria-controls="main-sidebar"
             >
               ☰
-            </button>
+            </Button>
 
             <div>
               <span className={styles.headerEyebrow}>
@@ -182,7 +183,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           <div className={styles.headerActions}>
             <WorkspaceSelector />
 
-            <button
+            <Button
               type="button"
               className={styles.themeButton}
               onClick={toggleTheme}
@@ -194,7 +195,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               title={theme === "light" ? "Tema oscuro" : "Tema claro"}
             >
               {theme === "light" ? "☾" : "☀"}
-            </button>
+            </Button>
           </div>
         </header>
 

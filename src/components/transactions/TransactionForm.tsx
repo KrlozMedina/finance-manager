@@ -4,6 +4,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import styles from "./TransactionForm.module.scss";
 import { formatCurrency, toMinorUnits } from "@/lib/currency/currency";
+import Button from "@/components/ui/Button";
 
 type TransactionType = "income" | "expense" | "transfer" | "card_purchase" | "card_payment";
 type TransactionStatus = "pending" | "confirmed";
@@ -645,14 +646,14 @@ export default function TransactionForm({
           <p>{isEditing ? "Actualiza los datos del movimiento pendiente." : "Registra un ingreso, gasto, transferencia, compra o pago de tarjeta."}</p>
         </div>
 
-        <button type="button" onClick={onClose} aria-label="Cerrar">
+        <Button type="button" onClick={onClose} aria-label="Cerrar">
           ×
-        </button>
+        </Button>
       </header>
 
       {!isEditing && <div className={styles.typeSelector}>
         {(["income", "expense", "transfer", "card_purchase", "card_payment"] as const).map((item) => (
-          <button
+          <Button
             key={item}
             type="button"
             className={type === item ? styles.active : ""}
@@ -667,7 +668,7 @@ export default function TransactionForm({
                   : item === "card_purchase"
                     ? "Compra con tarjeta"
                     : "Pago de tarjeta"}
-          </button>
+          </Button>
         ))}
       </div>}
 
@@ -903,7 +904,7 @@ export default function TransactionForm({
               <div className={styles.field}>
                 <label>Distribución por categorías</label>
                 <div className={styles.actions}>
-                  <button
+                  <Button
                     type="button"
                     aria-pressed={!useSplits}
                     onClick={() => {
@@ -914,8 +915,9 @@ export default function TransactionForm({
                     }}
                   >
                     Una categoría
-                  </button>
-                  <button
+                  </Button>
+
+                  <Button
                     type="button"
                     aria-pressed={useSplits}
                     onClick={() => {
@@ -926,7 +928,7 @@ export default function TransactionForm({
                     }}
                   >
                     Dividir por categorías
-                  </button>
+                  </Button>
                 </div>
 
                 {!useSplits ? (
@@ -969,22 +971,22 @@ export default function TransactionForm({
                           onChange={(event) => setSplitRows((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, amount: event.target.value } : item))}
                           required
                         />
-                        <button
+                        <Button
                           type="button"
                           onClick={() => setSplitRows((current) => current.filter((_, itemIndex) => itemIndex !== index))}
                           disabled={splitRows.length === 1}
                           aria-label={`Eliminar división ${index + 1}`}
                         >
                           Quitar
-                        </button>
+                        </Button>
                       </div>
                     ))}
-                    <button
+                    <Button
                       type="button"
                       onClick={() => setSplitRows((current) => [...current, { categoryId: "", amount: "" }])}
                     >
                       Añadir categoría
-                    </button>
+                    </Button>
                     <p>
                       La suma de las divisiones debe ser igual al importe total de la compra.
                     </p>
@@ -1046,16 +1048,16 @@ export default function TransactionForm({
       {error && <p className={styles.error}>{error}</p>}
 
       <footer className={styles.actions}>
-        <button type="button" onClick={onClose} disabled={submitting}>
+        <Button type="button" onClick={onClose} disabled={submitting}>
           Cancelar
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="submit"
           disabled={submitting || availableAccounts.length === 0}
         >
           {submitting ? "Guardando..." : isEditing ? "Guardar cambios" : type === "card_payment" ? "Registrar pago" : "Registrar movimiento"}
-        </button>
+        </Button>
       </footer>
     </form>
   );

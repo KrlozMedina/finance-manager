@@ -9,6 +9,7 @@ import { connectDB } from "@/lib/mongodb/connection";
 
 import { AccountModel } from "@/modules/accounts/account.model";
 import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
+import { isSupportedCurrency } from "@/lib/currency/currency";
 
 const ACCOUNT_TYPES = [
   "bank",
@@ -264,17 +265,17 @@ export async function POST(request: Request) {
         : data.currency;
 
     if (
-      typeof currency !== "string" ||
-      !/^[A-Za-z]{3}$/.test(currency)
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "La moneda debe tener un código de tres letras.",
-        },
-        { status: 400 }
-      );
-    }
+  typeof currency !== "string" ||
+    !isSupportedCurrency(currency)
+  ) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "La moneda seleccionada no está soportada.",
+      },
+      { status: 400 }
+    );
+  }
 
     // Validar saldo inicial.
     const initialBalanceMinor =
@@ -440,6 +441,7 @@ export async function POST(request: Request) {
     if (
       type !== "credit_card" &&
       (
+        details.last4 !== undefined ||
         details.creditLimitMinor !== undefined ||
         details.cutoffDay !== undefined ||
         details.paymentDay !== undefined

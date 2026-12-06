@@ -74,10 +74,6 @@
   }
 }
 
-.disabled {
-  cursor: not-allowed;
-}
-
 .readOnly {
   cursor: default;
 }
@@ -99,5 +95,11 @@
 @media (max-width: 480px) {
   .textarea {
     min-height: 110px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .textarea {
+    transition: none;
   }
 }

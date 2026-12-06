@@ -8,6 +8,8 @@ import AccountEditForm from "@/components/accounts/AccountEditForm";
 import styles from "./AccountList.module.scss";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceProvider";
+import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 
 interface AccountWithBalance extends AccountCardData { balanceMinor: number; }
 interface AccountsResponse { success: boolean; message?: string; data?: AccountWithBalance[]; }
@@ -78,8 +80,15 @@ export default function AccountList() {
   })).filter((group) => group.accounts.length > 0), [accounts]);
 
   const refreshAccounts = () => setReloadKey((current) => current + 1);
-  const handleCreated = () => { setModal(null); refreshAccounts(); };
-  const handleUpdated = () => { setModal(null); setSelectedAccount(null); refreshAccounts(); };
+  const handleSuccess = () => {
+    closeModal();
+    refreshAccounts();
+  };
+
+  const closeModal = () => {
+    setModal(null);
+    setSelectedAccount(null);
+  };
 
   async function handleArchive(account: AccountWithBalance) {
     const confirmed = window.confirm(
@@ -128,15 +137,15 @@ export default function AccountList() {
           <h1>Mis cuentas</h1>
           <p className={styles.subtitle}>Consulta tus saldos y administra tus productos financieros.</p>
         </div>
-        <button type="button" className={styles.createButton} onClick={() => setModal("create")}>
+        <Button type="button" className={styles.createButton} onClick={() => setModal("create")}>
           <span aria-hidden="true">＋</span> Nueva cuenta
-        </button>
+        </Button>
       </header>
 
       {error && (
         <div className={styles.error} role="alert">
           <p>{error}</p>
-          <button type="button" onClick={refreshAccounts}>Reintentar</button>
+          <Button type="button" onClick={refreshAccounts}>Reintentar</Button>
         </div>
       )}
 
@@ -147,7 +156,7 @@ export default function AccountList() {
           <span className={styles.emptyIcon} aria-hidden="true">▤</span>
           <h2>Aún no tienes cuentas</h2>
           <p>Registra tu primera cuenta para empezar a organizar tus finanzas.</p>
-          <button type="button" className={styles.createButton} onClick={() => setModal("create")}>Crear primera cuenta</button>
+          <Button type="button" className={styles.createButton} onClick={() => setModal("create")}>Crear primera cuenta</Button>
         </div>
       ) : (
         <div className={styles.groups}>
@@ -178,21 +187,25 @@ export default function AccountList() {
       )}
 
       {modal && (
-        <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) { setModal(null); setSelectedAccount(null); }
-        }}>
-          <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
-            <div className={styles.modalHeader}>
-              <h2 id="account-modal-title">{modal === "create" ? "Nueva cuenta" : "Editar cuenta"}</h2>
-              <button type="button" className={styles.closeButton} aria-label="Cerrar formulario" onClick={() => { setModal(null); setSelectedAccount(null); }}>×</button>
-            </div>
-            {modal === "create" ? (
-              <AccountForm onClose={() => setModal(null)} onSuccess={handleCreated} />
-            ) : selectedAccount ? (
-              <AccountEditForm account={selectedAccount} onClose={() => { setModal(null); setSelectedAccount(null); }} onSuccess={handleUpdated} />
-            ) : null}
-          </div>
-        </div>
+        <Modal
+          isOpen={!!modal}
+          onClose={closeModal}
+          title={modal === "create" ? "Nueva cuenta" : "Editar cuenta"}
+          size="lg"
+        >
+          {modal === "create" ? (
+            <AccountForm
+              onClose={closeModal}
+              onSuccess={handleSuccess}
+            />
+          ) : selectedAccount ? (
+            <AccountEditForm
+              account={selectedAccount}
+              onClose={closeModal}
+              onSuccess={handleSuccess}
+            />
+          ) : null}
+        </Modal>
       )}
       {archivingId && <span className={styles.srOnly} role="status">Archivando cuenta...</span>}
     </section>

@@ -2,6 +2,7 @@
 
 import { formatCurrency } from "@/lib/currency/currency";
 import styles from "./AccountCard.module.scss";
+import Button from "@/components/ui/Button";
 
 export type AccountType =
   | "bank" | "savings" | "cash" | "digital_wallet"
@@ -141,25 +142,25 @@ export default function AccountCard({
       {account.status === "active" && (onView || onEdit || onArchive) && (
         <div className={styles.actions}>
           {onView && (
-            <button type="button" onClick={() => onView(account)}>
+            <Button type="button" onClick={() => onView(account)}>
               Ver detalle
-            </button>
+            </Button>
           )}
 
           {onEdit && (
-            <button type="button" onClick={() => onEdit(account)}>
+            <Button type="button" onClick={() => onEdit(account)}>
               Editar
-            </button>
+            </Button>
           )}
 
           {onArchive && (
-            <button
+            <Button
               type="button"
               className={styles.archiveButton}
               onClick={() => onArchive(account)}
             >
               Archivar
-            </button>
+            </Button>
           )}
         </div>
       )}

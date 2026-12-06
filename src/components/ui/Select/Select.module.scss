@@ -103,6 +103,12 @@
   color: var(--color-danger);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .select {
+    transition: none;
+  }
+}
+
 @media (max-width: 480px) {
   .select {
     min-height: 44px;
