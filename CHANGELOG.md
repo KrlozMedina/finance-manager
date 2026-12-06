@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta.1](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta...finance-manager-v0.3.0-beta.1) (2026-12-06)
+
+
+### Features
+
+* standardize UI components and responsive forms ([bc8311a](https://github.com/KrlozMedina/finance-manager/commit/bc8311af9d1f84e1f1cfeb3f6ea39ec27acc87cb))
+
 ## [0.3.0-beta](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.1...finance-manager-v0.3.0-beta) (2026-12-06)
 
 
