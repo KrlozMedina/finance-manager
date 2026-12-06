@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.1...finance-manager-v0.3.0-beta) (2026-12-06)
+
+
+### Features
+
+* improve dashboard and refactor transaction services ([a7476b5](https://github.com/KrlozMedina/finance-manager/commit/a7476b51969883f1fb19303f916812b72e5305e6))
+
 ## [0.2.1](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0...finance-manager-v0.2.1) (2026-12-02)
 
 
