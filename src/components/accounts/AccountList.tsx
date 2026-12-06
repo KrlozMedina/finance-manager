@@ -137,8 +137,13 @@ export default function AccountList() {
           <h1>Mis cuentas</h1>
           <p className={styles.subtitle}>Consulta tus saldos y administra tus productos financieros.</p>
         </div>
-        <Button type="button" className={styles.createButton} onClick={() => setModal("create")}>
-          <span aria-hidden="true">＋</span> Nueva cuenta
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => setModal("create")}
+          leftIcon={<span aria-hidden="true">＋</span>}
+        >
+          Nueva cuenta
         </Button>
       </header>
 
@@ -156,7 +161,13 @@ export default function AccountList() {
           <span className={styles.emptyIcon} aria-hidden="true">▤</span>
           <h2>Aún no tienes cuentas</h2>
           <p>Registra tu primera cuenta para empezar a organizar tus finanzas.</p>
-          <Button type="button" className={styles.createButton} onClick={() => setModal("create")}>Crear primera cuenta</Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => setModal("create")}
+          >
+            Crear primera cuenta
+          </Button>
         </div>
       ) : (
         <div className={styles.groups}>

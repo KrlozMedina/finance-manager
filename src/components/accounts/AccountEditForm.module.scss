@@ -9,7 +9,7 @@
 
 .description {
   margin: 0;
-  color: var(--text-secondary, #737373);
+  color: var(--color-text-secondary);
   font-size: 0.9rem;
   line-height: 1.5;
 }
@@ -21,7 +21,7 @@
   min-width: 0;
 
   label {
-    color: var(--text-primary);
+    color: var(--color-text);
     font-size: 0.85rem;
     font-weight: 600;
   }
@@ -31,10 +31,10 @@
     width: 100%;
     min-height: 2.75rem;
     padding: 0.65rem 0.75rem;
-    border: 1px solid var(--border-color, #e5e7eb);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md, 8px);
-    background: var(--surface, #fff);
-    color: var(--text-primary, #171717);
+    background: var(--color-surface);
+    color: var(--color-text);
     font: inherit;
     font-size: 0.9rem;
 
@@ -62,12 +62,12 @@
   min-width: 0;
   margin: 0;
   padding: 1rem;
-  border: 1px solid var(--border-color, #e5e7eb);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
 
   legend {
     padding: 0 0.35rem;
-    color: var(--text-primary);
+    color: var(--color-text);
     font-size: 0.9rem;
     font-weight: 700;
   }
@@ -85,7 +85,7 @@
   border: 1px solid var(--color-danger-border, #fecaca);
   border-radius: var(--radius-md, 8px);
   background: var(--color-danger-bg, #fef2f2);
-  color: var(--color-danger, #b91c1c);
+  color: var(--color-danger);
   font-size: 0.85rem;
   line-height: 1.45;
 }
@@ -95,33 +95,20 @@
   justify-content: flex-end;
   gap: 0.75rem;
   padding-top: 0.25rem;
+}
 
-  button {
-    min-height: 2.7rem;
-    padding: 0.65rem 1rem;
-    border-radius: var(--radius-md, 8px);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
+@media (max-width: 480px) {
+  .twoColumns {
+    grid-template-columns: 1fr;
+  }
 
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.6;
+  .actions {
+    flex-direction: column-reverse;
+
+    button {
+      width: 100%;
     }
   }
-}
-
-.secondaryButton {
-  border: 1px solid var(--border-color, #e5e7eb);
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.submitButton {
-  border: 0;
-  background: var(--color-button-primary-bg, #355f75);
-  color: var(--color-button-primary-text, #fff);
 }
 
 @media (max-width: 480px) {

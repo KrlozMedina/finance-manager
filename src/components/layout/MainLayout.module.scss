@@ -250,15 +250,26 @@
   padding: var(--spacing-8);
 }
 
-.mobileMenuButton,
+.header .mobileMenuButton {
+  display: none;
+}
+
 .overlay {
   display: none;
 }
 
 .collapsed {
   .brand {
+    flex-direction: column;
     justify-content: center;
-    padding: var(--spacing-3);
+    gap: var(--spacing-2);
+    min-height: 92px;
+    padding: var(--spacing-2) 0;
+  }
+
+  .brandIcon {
+    width: 32px;
+    height: 32px;
   }
 
   .brandName,
@@ -271,25 +282,12 @@
 
   .collapseButton {
     display: grid;
-    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    margin-left: 0;
   }
 
-  .navigation {
-    align-items: center;
-    padding-inline: var(--spacing-2);
-  }
-
-  .navItem,
-  .navItemDisabled {
-    justify-content: center;
-    width: 48px;
-    padding: 0;
-  }
-
-  .sidebarFooter {
-    justify-content: center;
-    padding-inline: var(--spacing-2);
-  }
+  // Conserva aquí el resto de tus reglas actuales.
 }
 
 @media (max-width: 768px) {
@@ -312,10 +310,42 @@
   }
 
   .collapseButton {
-    display: none;
+    display: grid;
+    margin-left: auto;
   }
 
-  .mobileMenuButton {
+  .collapsed {
+    .brand {
+      justify-content: flex-start;
+    }
+
+    .brandName,
+    .sectionLabel,
+    .navLabel,
+    .comingSoon,
+    .footerInfo {
+      display: flex;
+    }
+
+    .navigation {
+      align-items: stretch;
+      padding-inline: var(--spacing-3);
+    }
+
+    .navItem,
+    .navItemDisabled {
+      justify-content: flex-start;
+      width: 100%;
+      padding-inline: var(--spacing-3);
+    }
+
+    .sidebarFooter {
+      justify-content: flex-start;
+      padding-inline: var(--spacing-3);
+    }
+  }
+
+  .header .mobileMenuButton {
     display: grid;
   }
 

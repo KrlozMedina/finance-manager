@@ -222,8 +222,23 @@ export default function AccountEditForm({ account, onClose, onSuccess }: Props) 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
       <div className={styles.actions}>
-        <Button type="button" className={styles.secondaryButton} onClick={onClose} disabled={submitting}>Cancelar</Button>
-        <Button type="submit" className={styles.submitButton} disabled={submitting}>{submitting ? "Guardando..." : "Guardar cambios"}</Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onClose}
+          disabled={submitting}
+        >
+          Cancelar
+        </Button>
+
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={submitting}
+          loading={submitting}
+        >
+          Guardar cambios
+        </Button>
       </div>
     </form>
   );

@@ -6,10 +6,10 @@
   flex-direction: column;
   gap: 1.1rem;
   padding: 1.15rem;
-  border: 1px solid var(--border-color, #e5e7eb);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg, 14px);
-  background: var(--surface, #fff);
-  color: var(--text-primary, #171717);
+  background: var(--color-surface);
+  color: var(--color-text);
   text-align: left;
 }
 
@@ -54,7 +54,7 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 0.8rem;
-  background: var(--surface-secondary, #f3f4f6);
+  background: var(--color-surface-secondary);
   color: var(--color-primary, #2563eb);
   font-size: 1.25rem;
   font-weight: 700;
@@ -78,7 +78,7 @@
 
 .type,
 .institution {
-  color: var(--text-secondary, #737373);
+  color: var(--color-text-secondary);
   font-size: 0.75rem;
 }
 
@@ -97,13 +97,13 @@
 }
 
 .shared {
-  background: var(--surface-secondary, #f3f4f6);
-  color: var(--text-secondary, #525252);
+  background: var(--color-surface-secondary);
+  color: var(--color-text-secondary);
 }
 
 .private {
-  background: var(--color-info-bg, #eff6ff);
-  color: var(--color-info, #1d4ed8);
+  background: var(--color-info-soft);
+  color: var(--color-info);
 }
 
 .balance {
@@ -115,7 +115,7 @@
 
 .balanceLabel,
 .creditDetails span {
-  color: var(--text-secondary, #737373);
+  color: var(--color-text-secondary);
   font-size: 0.75rem;
 }
 
@@ -127,11 +127,11 @@
 }
 
 .asset {
-  color: var(--text-primary, #171717);
+  color: var(--color-text);
 }
 
 .liability {
-  color: var(--color-danger, #b91c1c);
+  color: var(--color-danger);
 }
 
 .creditDetails {
@@ -140,7 +140,7 @@
   gap: 0.75rem;
   padding: 0.75rem;
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-secondary, #f9fafb);
+  background: var(--color-surface-secondary);
 
   div {
     display: flex;
@@ -160,7 +160,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem 0.75rem;
-  color: var(--text-secondary, #737373);
+  color: var(--color-text-secondary);
   font-size: 0.72rem;
 }
 
@@ -171,18 +171,18 @@
   gap: 0.75rem;
   margin-top: auto;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--border-color, #e5e7eb);
-  color: var(--text-secondary, #737373);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
   font-size: 0.72rem;
 }
 
 .active {
-  color: var(--color-success, #15803d);
+  color: var(--color-success);
   font-weight: 600;
 }
 
 .archived {
-  color: var(--text-secondary, #737373);
+  color: var(--color-text-secondary);
   font-weight: 600;
 }
 
@@ -209,10 +209,10 @@
   button {
     min-height: 2.35rem;
     padding: .5rem .8rem;
-    border: 1px solid var(--border-color, #e5e7eb);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md, 8px);
     background: transparent;
-    color: var(--text-primary, #171717);
+    color: var(--color-text);
     font: inherit;
     font-size: .8rem;
     font-weight: 600;
@@ -224,5 +224,5 @@
 
 .actions .archiveButton {
   margin-left: auto;
-  color: var(--color-danger, #b91c1c);
+  color: var(--color-danger);
 }

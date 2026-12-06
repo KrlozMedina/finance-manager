@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ThemeProvider } from "@/contexts/ThemeProvider";
 
 import "./globals.scss";
+import "@/styles/normalize.scss";
 
 export const metadata: Metadata = {
   title: {

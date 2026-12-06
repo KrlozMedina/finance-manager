@@ -7,6 +7,7 @@ import { toMinorUnits } from "@/lib/currency/currency";
 import styles from "./AccountForm.module.scss";
 import CurrencySelect from "@/components/common/CurrencySelect/CurrencySelect";
 import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select/Select";
 
 type AccountType =
   | "bank"
@@ -204,20 +205,15 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
     >
       <div className={styles.fields}>
         <div className={styles.field}>
-          <label htmlFor="account-type">Tipo de cuenta</label>
-          <select
+          <Select
             id="account-type"
+            label="Tipo de cuenta"
             value={type}
-            onChange={(event) =>
-              handleTypeChange(event.target.value as AccountType)
+            onChange={(value) =>
+              handleTypeChange(value as AccountType)
             }
-          >
-            {ACCOUNT_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            options={ACCOUNT_TYPE_OPTIONS}
+          />
         </div>
 
         <div className={styles.grid}>
@@ -293,17 +289,22 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="account-visibility">Visibilidad</label>
-            <select
+            <Select
               id="account-visibility"
+              label="Visibilidad"
               value={visibility}
-              onChange={(event) =>
-                setVisibility(event.target.value as Visibility)
-              }
-            >
-              <option value="shared">Compartida en el workspace</option>
-              <option value="private">Privada</option>
-            </select>
+              onChange={(value) => setVisibility(value as Visibility)}
+              options={[
+                {
+                  value: "shared",
+                  label: "Compartida en el workspace",
+                },
+                {
+                  value: "private",
+                  label: "Privada",
+                },
+              ]}
+            />
           </div>
         </div>
 

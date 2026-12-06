@@ -48,26 +48,54 @@ export default function MainLayout({ children }: MainLayoutProps) {
         aria-label="Menú principal"
       >
         <div className={styles.brand}>
-          <div className={styles.brandIcon} aria-hidden="true">
-            F
-          </div>
-
           <span className={styles.brandName}>Finance Manager</span>
 
           <Button
             type="button"
             className={styles.collapseButton}
-            onClick={() => setCollapsed((value) => !value)}
-            aria-label={collapsed ? "Expandir menú" : "Contraer menú"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expandir menú" : "Contraer menú"}
+            onClick={() => {
+              if (mobileOpen) {
+                closeMobileMenu();
+                return;
+              }
+
+              setCollapsed((value) => !value);
+            }}
+            aria-label={
+              mobileOpen
+                ? "Cerrar menú"
+                : collapsed
+                  ? "Expandir menú"
+                  : "Contraer menú"
+            }
+            aria-expanded={mobileOpen || !collapsed}
+            title={
+              mobileOpen
+                ? "Cerrar menú"
+                : collapsed
+                  ? "Expandir menú"
+                  : "Contraer menú"
+            }
           >
-            {collapsed ? "»" : "«"}
+            {mobileOpen ? "×" : collapsed ? "»" : "«"}
           </Button>
         </div>
 
         <nav className={styles.navigation}>
           <span className={styles.sectionLabel}>GENERAL</span>
+
+          <Link
+            href="/"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              isActive("/") ? styles.active : ""
+            }`}
+            title="Inicio"
+            aria-current={isActive("/") ? "page" : undefined}
+          >
+            <span className={styles.navIcon} aria-hidden="true">⌂</span>
+            <span className={styles.navLabel}>Inicio</span>
+          </Link>
 
           <Link
             href="/dashboard"

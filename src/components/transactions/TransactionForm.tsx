@@ -1,10 +1,10 @@
-
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import styles from "./TransactionForm.module.scss";
 import { formatCurrency, toMinorUnits } from "@/lib/currency/currency";
 import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select/Select";
 
 type TransactionType = "income" | "expense" | "transfer" | "card_purchase" | "card_payment";
 type TransactionStatus = "pending" | "confirmed";
@@ -698,95 +698,102 @@ export default function TransactionForm({
         </div>
 
         {!isEditing && <div className={styles.field}>
-          <label htmlFor="transaction-status">Estado</label>
-          <select
-            id="transaction-status"
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value as TransactionStatus)
-            }
-          >
-            <option value="confirmed">Confirmado</option>
-            <option value="pending">Pendiente</option>
-          </select>
+          {!isEditing && (
+            <Select
+              id="transaction-status"
+              label="Estado"
+              value={status}
+              onChange={(value) => setStatus(value as TransactionStatus)}
+              options={[
+                { value: "confirmed", label: "Confirmado" },
+                { value: "pending", label: "Pendiente" },
+              ]}
+            />
+          )}
         </div>}
       </div>
 
       <div className={styles.field}>
-        <label htmlFor="transaction-account">
-          {type === "transfer" || type === "card_payment" ? "Cuenta de origen" : type === "card_purchase" ? "Tarjeta de crédito" : "Cuenta"}
-        </label>
-        <select
+        <Select
           id="transaction-account"
+          label={
+            type === "transfer" || type === "card_payment"
+              ? "Cuenta de origen"
+              : type === "card_purchase"
+                ? "Tarjeta de crédito"
+                : "Cuenta"
+          }
           value={accountId}
-          onChange={(event) => setAccountId(event.target.value)}
-          required
-        >
-          <option value="">Seleccionar cuenta</option>
-          {availableAccounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} ({account.currency})
-            </option>
-          ))}
-        </select>
+          onChange={setAccountId}
+          placeholder="Seleccionar cuenta"
+          options={availableAccounts.map((account) => ({
+            value: account.id,
+            label: `${account.name} (${account.currency})`,
+          }))}
+        />
       </div>
 
       {type === "card_payment" && (
         <div className={styles.field}>
-          <label htmlFor="payment-credit-card">Tarjeta de crédito destino</label>
-          <select
+          <Select
             id="payment-credit-card"
+            label="Tarjeta de crédito destino"
             value={creditCardAccountId}
-            onChange={(event) => {
-              const nextCardId = event.target.value;
+            onChange={(nextCardId) => {
               setCreditCardAccountId(nextCardId);
-              const nextCard = accounts.find((account) => account.id === nextCardId);
+
+              const nextCard = accounts.find(
+                (account) => account.id === nextCardId
+              );
+
               const compatibleSource = accounts.find(
                 (account) =>
                   account.status === "active" &&
                   account.type !== "credit_card" &&
                   account.currency === nextCard?.currency
               );
+
               setAccountId((current) => {
-                const currentAccount = accounts.find((account) => account.id === current);
+                const currentAccount = accounts.find(
+                  (account) => account.id === current
+                );
+
                 return currentAccount?.currency === nextCard?.currency
                   ? current
                   : compatibleSource?.id ?? "";
               });
             }}
-            required
-          >
-            <option value="">Seleccionar tarjeta</option>
-            {accounts
-              .filter((account) => account.type === "credit_card" && account.status === "active")
-              .map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name} ({account.currency})
-                </option>
-              ))}
-          </select>
+            placeholder="Seleccionar tarjeta"
+            options={accounts
+              .filter(
+                (account) =>
+                  account.type === "credit_card" &&
+                  account.status === "active"
+              )
+              .map((account) => ({
+                value: account.id,
+                label: `${account.name} (${account.currency})`,
+              }))}
+          />
         </div>
       )}
 
       {type === "transfer" ? (
         <>
           <div className={styles.field}>
-            <label htmlFor="destination-account">Cuenta de destino</label>
-            <select
+            <Select
               id="destination-account"
+              label="Cuenta de destino"
               value={destinationAccountId}
-              onChange={(event) => setDestinationAccountId(event.target.value)}
-              required
-            >
-              <option value="">Seleccionar cuenta</option>
-              {availableAccounts
+              onChange={setDestinationAccountId}
+              placeholder="Seleccionar cuenta"
+              options={availableAccounts
                 .filter((account) => account.id !== accountId)
-                .map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name} ({account.currency})
-                  </option>
-                ))}
-            </select>
+                .map((account) => ({
+                  value: account.id,
+                  label: `${account.name} (${account.currency})`,
+                }))}
+            />
           </div>
 
           <div className={styles.grid}>
@@ -849,20 +856,18 @@ export default function TransactionForm({
               </div>
 
               <div className={styles.field}>
-                <label htmlFor="fee-category">Categoría de comisión</label>
-                <select
+                <Select
                   id="fee-category"
+                  label="Categoría de comisión"
                   value={feeCategoryId}
-                  onChange={(event) => setFeeCategoryId(event.target.value)}
+                  onChange={setFeeCategoryId}
                   disabled={!feeAmount.trim()}
-                >
-                  <option value="">Seleccionar</option>
-                  {expenseCategories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Seleccionar"
+                  options={expenseCategories.map((category) => ({
+                    value: category.id,
+                    label: category.label,
+                  }))}
+                />
               </div>
             </div>
           </div>
@@ -932,36 +937,39 @@ export default function TransactionForm({
                 </div>
 
                 {!useSplits ? (
-                  <select
+                  <Select
                     id="transaction-category"
+                    label="Categoría"
                     value={categoryId}
-                    onChange={(event) => setCategoryId(event.target.value)}
-                    required
-                  >
-                    <option value="">Seleccionar categoría</option>
-                    {expenseCategories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCategoryId}
+                    placeholder="Seleccionar categoría"
+                    options={expenseCategories.map((category) => ({
+                      value: category.id,
+                      label: category.label,
+                    }))}
+                  />
                 ) : (
                   <div className={styles.field}>
                     {splitRows.map((row, index) => (
                       <div className={styles.grid} key={`split-${index}`}>
-                        <select
-                          aria-label={`Categoría de división ${index + 1}`}
+                        <Select
+                          ariaLabel={`Categoría de división ${index + 1}`}
                           value={row.categoryId}
-                          onChange={(event) => setSplitRows((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, categoryId: event.target.value } : item))}
-                          required
-                        >
-                          <option value="">Seleccionar categoría</option>
-                          {expenseCategories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.label}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(value) =>
+                            setSplitRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, categoryId: value }
+                                  : item
+                              )
+                            )
+                          }
+                          placeholder="Seleccionar categoría"
+                          options={expenseCategories.map((category) => ({
+                            value: category.id,
+                            label: category.label,
+                          }))}
+                        />
                         <input
                           type="text"
                           inputMode="decimal"
@@ -995,20 +1003,17 @@ export default function TransactionForm({
               </div>
             ) : (
               <div className={styles.field}>
-                <label htmlFor="transaction-category">Categoría</label>
-                <select
+                <Select
                   id="transaction-category"
+                  label="Categoría"
                   value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                  required
-                >
-                  <option value="">Seleccionar categoría</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCategoryId}
+                  placeholder="Seleccionar categoría"
+                  options={categories.map((category) => ({
+                    value: category.id,
+                    label: category.label,
+                  }))}
+                />
               </div>
             )}
           </div>
