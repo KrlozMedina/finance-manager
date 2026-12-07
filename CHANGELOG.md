@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta.2](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.1...finance-manager-v0.3.0-beta.2) (2026-12-07)
+
+
+### Features
+
+* **categories:** complete category management ([08a8648](https://github.com/KrlozMedina/finance-manager/commit/08a8648dfabb4bf1ac3134b61d5a3ebcb9cd983c))
+
 ## [0.3.0-beta.1](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta...finance-manager-v0.3.0-beta.1) (2026-12-06)
 
 
