@@ -1,9 +1,5 @@
-
 import mongoose from "mongoose";
-
 import { CategoryModel } from "./category.model";
-
-import { TransactionModel } from "@/modules/transactions/transaction.model";
 
 interface GetCategoriesParams {
   workspaceId: string;
@@ -297,21 +293,6 @@ export async function updateCategory({
     if (duplicate) {
       throw new CategoryServiceError(
         "Ya existe una categoría con ese nombre en este nivel.",
-        409
-      );
-    }
-
-    const transactionReference = await TransactionModel.exists({
-      workspaceId: workspaceObjectId,
-      $or: [
-        { categoryId: category._id },
-        { "splits.categoryId": category._id },
-      ],
-    });
-
-    if (transactionReference) {
-      throw new CategoryServiceError(
-        "No puedes cambiar el nombre de una categoría que tiene movimientos asociados.",
         409
       );
     }

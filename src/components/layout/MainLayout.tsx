@@ -153,11 +153,18 @@ export default function MainLayout({ children }: MainLayoutProps) {
             <span className={styles.navLabel}>Movimientos</span>
           </Link>
 
-          <div className={styles.navItemDisabled} title="Categorías">
+          <Link
+            href="/categories"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              isActive("/categories") ? styles.active : ""
+            }`}
+            title="Categorías"
+            aria-current={isActive("/categories") ? "page" : undefined}
+          >
             <span className={styles.navIcon} aria-hidden="true">▤</span>
             <span className={styles.navLabel}>Categorías</span>
-            <span className={styles.comingSoon}>Próximo</span>
-          </div>
+          </Link>
 
           <span className={styles.sectionLabel}>PLANIFICACIÓN</span>
 
