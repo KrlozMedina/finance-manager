@@ -62,18 +62,34 @@ function minorToInput(amountMinor: number, currency: string): string {
   return (amountMinor / 10 ** digits).toFixed(digits);
 }
 
+function formatBogotaDateTime(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
 function dateToInput(value: string): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return getLocalDateTime();
+    return getBogotaDateTime();
   }
 
-  const offset = date.getTimezoneOffset() * 60_000;
-
-  return new Date(date.getTime() - offset)
-    .toISOString()
-    .slice(0, 16);
+  return formatBogotaDateTime(date);
 }
 
 const TRANSFER_ACCOUNT_TYPES = [
@@ -110,13 +126,13 @@ interface Props {
   initialTransaction?: EditableTransactionInput;
 }
 
-function getLocalDateTime(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
+function getBogotaDateTime(): string {
+  return formatBogotaDateTime(new Date());
+}
 
-  return new Date(now.getTime() - offset)
-    .toISOString()
-    .slice(0, 16);
+/** Convierte una hora local de Colombia al instante UTC correspondiente. */
+function toBogotaISOString(value: string): string {
+  return new Date(`${value}:00-05:00`).toISOString();
 }
 
 function flattenCategories(
@@ -168,7 +184,7 @@ export default function TransactionForm({
   const [date, setDate] = useState(
     initialTransaction
       ? dateToInput(initialTransaction.date)
-      : getLocalDateTime()
+      : getBogotaDateTime()
   );
   const [notes, setNotes] = useState(initialTransaction?.notes ?? "");
 
@@ -180,7 +196,7 @@ export default function TransactionForm({
   const [error, setError] = useState("");
 
   const toISOString = (value: string) => {
-    return new Date(value).toISOString();
+    return toBogotaISOString(value);
   };
 
   useEffect(() => {
