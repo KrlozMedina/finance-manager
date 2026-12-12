@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta.3](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.2...finance-manager-v0.3.0-beta.3) (2026-12-12)
+
+
+### Features
+
+* **loans:** implement loan management and repayment schedules ([ee98133](https://github.com/KrlozMedina/finance-manager/commit/ee98133bb2bf90f85f0fabb37360d850afb31bb1))
+
 ## [0.3.0-beta.2](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.1...finance-manager-v0.3.0-beta.2) (2026-12-07)
 
 
