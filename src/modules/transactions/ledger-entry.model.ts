@@ -1,4 +1,3 @@
-
 import {
   InferSchemaType,
   Schema,
@@ -35,6 +34,9 @@ const ledgerEntrySchema = new Schema(
         "transfer_in",
         "fee",
         "adjustment",
+        "loan_disbursement",
+        "loan_repayment",
+        "debt_payment",
         "reversal",
       ],
       required: true,
@@ -99,6 +101,9 @@ ledgerEntrySchema.pre("validate", function () {
       "transfer_in",
       "fee",
       "adjustment",
+      "loan_disbursement",
+      "loan_repayment",
+      "debt_payment",
     ].includes(this.type) &&
     (!this.transactionId || this.reversalOf)
   ) {
@@ -124,7 +129,6 @@ ledgerEntrySchema.index({
   effectiveAt: -1,
 });
 
-
 // Una transacción solo puede generar una entrada de cada tipo
 // entre los movimientos contables originales de este modelo.
 ledgerEntrySchema.index(
@@ -139,12 +143,14 @@ ledgerEntrySchema.index(
           "transfer_in",
           "fee",
           "adjustment",
+          "loan_disbursement",
+          "loan_repayment",
+          "debt_payment",
         ],
       },
     },
   }
 );
-
 
 // Movimientos por workspace, cuenta y fecha.
 ledgerEntrySchema.index({

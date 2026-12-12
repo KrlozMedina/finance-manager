@@ -12,6 +12,7 @@ import {
   TransactionServiceError,
 } from "@/modules/transactions/transaction.service";
 import { AccountModel } from "@/modules/accounts/account.model";
+import { LoanModel } from "@/modules/loans/loan.model";
 function parseDateFilter(value: string, isEndDate: boolean): {
   operator: "$gte" | "$lt" | "$lte";
   date: Date;
@@ -199,6 +200,16 @@ export async function GET(request: Request) {
     const accessibleAccountIdStrings = new Set(
       accessibleAccountIds.map((id) => id.toString())
     );
+    // Los pagos de préstamos se relacionan con la cuenta del préstamo
+    // mediante Loan.accountId y Transaction.loanId, no mediante
+    // Transaction.accountId (que representa la cuenta desde la que se paga).
+    const accessibleLoans = await LoanModel.find({
+      workspaceId,
+      accountId: { $in: accessibleAccountIds },
+    })
+      .select("_id accountId")
+      .lean();
+    const accessibleLoanIds = accessibleLoans.map((loan) => loan._id);
     // Una cuenta no accesible no debe permitir consultar movimientos.
     if (
       accountId &&
@@ -220,23 +231,32 @@ export async function GET(request: Request) {
       deletedAt: null,
     };
     const andFilters: Record<string, unknown>[] = [];
-    // La transacción debe tener al menos una cuenta accesible.
+    // La transacción debe estar relacionada con una cuenta accesible.
+    // Los pagos de préstamos también se resuelven mediante Loan.accountId.
     andFilters.push({
       $or: [
         { accountId: { $in: accessibleAccountIds } },
         { destinationAccountId: { $in: accessibleAccountIds } },
         { creditCardAccountId: { $in: accessibleAccountIds } },
+        { loanId: { $in: accessibleLoanIds } },
       ],
     });
     if (type) filters.type = type;
     if (status) filters.status = status;
-    // Filtro de cuenta: origen o destino.
+    // Filtro de cuenta: origen, destino, tarjeta o cuenta asociada al préstamo.
     if (accountId) {
+      const accountLoanIds = accessibleLoans
+        .filter((loan) => loan.accountId.toString() === accountId)
+        .map((loan) => loan._id);
+
       andFilters.push({
         $or: [
           { accountId },
           { destinationAccountId: accountId },
           { creditCardAccountId: accountId },
+          ...(accountLoanIds.length > 0
+            ? [{ loanId: { $in: accountLoanIds } }]
+            : []),
         ],
       });
     }

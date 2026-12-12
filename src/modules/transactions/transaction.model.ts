@@ -68,7 +68,6 @@ const transactionExchangeSchema = new Schema(
   }
 );
 
-
 const transactionFeeSchema = new Schema(
   {
     amountMinor: {
@@ -100,6 +99,48 @@ const transactionFeeSchema = new Schema(
   }
 );
 
+
+const transactionAccountingEntrySchema = new Schema(
+  {
+    categoryId: {
+      type: Schema.Types.ObjectId,
+      ref: "Category",
+      required: true,
+    },
+
+    type: {
+      type: String,
+      enum: ["income", "expense"],
+      required: true,
+    },
+
+    amountMinor: {
+      type: Number,
+      required: true,
+      min: 1,
+      validate: {
+        validator: (value: number) => Number.isSafeInteger(value),
+        message: "El importe contable debe ser un entero seguro.",
+      },
+    },
+
+    concept: {
+      type: String,
+      enum: ["interest", "other_charges"],
+      required: true,
+    },
+
+    scheduleId: {
+      type: Schema.Types.ObjectId,
+      ref: "LoanSchedule",
+      default: null,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
 const transactionSchema = new Schema(
   {
     workspaceId: {
@@ -123,18 +164,25 @@ const transactionSchema = new Schema(
     },
 
     // Tarjeta de crédito asociada a un pago.
-      creditCardAccountId: {
-        type: Schema.Types.ObjectId,
-        ref: "Account",
-        default: null,
-      },
+    creditCardAccountId: {
+      type: Schema.Types.ObjectId,
+      ref: "Account",
+      default: null,
+    },
 
-      // Compra original asociada a una devolución.
-      originalTransactionId: {
-        type: Schema.Types.ObjectId,
-        ref: "Transaction",
-        default: null,
-      },
+    // Compra original asociada a una devolución.
+    originalTransactionId: {
+      type: Schema.Types.ObjectId,
+      ref: "Transaction",
+      default: null,
+    },
+
+    // Préstamo asociado a desembolsos y pagos.
+    loanId: {
+      type: Schema.Types.ObjectId,
+      ref: "Loan",
+      default: null,
+    },
 
     type: {
       type: String,
@@ -204,6 +252,11 @@ const transactionSchema = new Schema(
       default: null,
     },
 
+    accountingEntries: {
+      type: [transactionAccountingEntrySchema],
+      default: [],
+    },
+
     fee: {
       type: transactionFeeSchema,
       default: null,
@@ -266,6 +319,76 @@ const transactionSchema = new Schema(
 // Validaciones de integridad de la operación.
 
 transactionSchema.pre("validate", function () {
+  // Los movimientos de préstamos deben identificar el préstamo asociado.
+  const isLoanTransaction = [
+    "loan_disbursement",
+    "loan_repayment",
+    "debt_payment",
+  ].includes(this.type);
+
+  if (isLoanTransaction && !this.loanId) {
+    this.invalidate(
+      "loanId",
+      "Los movimientos de préstamos requieren un préstamo asociado."
+    );
+  }
+
+  if (!isLoanTransaction && this.loanId) {
+    this.invalidate(
+      "loanId",
+      "La referencia al préstamo solo aplica a movimientos de préstamos."
+    );
+  }
+
+
+  // Validaciones de clasificación contable de préstamos.
+  const isLoanPayment =
+    this.type === "loan_repayment" ||
+    this.type === "debt_payment";
+
+  if (!isLoanPayment && this.accountingEntries.length > 0) {
+    this.invalidate(
+      "accountingEntries",
+      "La clasificación contable solo aplica a pagos de préstamos."
+    );
+  }
+
+  if (isLoanPayment) {
+    if (this.categoryId || this.splits.length > 0) {
+      this.invalidate(
+        "categoryId",
+        "Los pagos de préstamos utilizan accountingEntries para su clasificación."
+      );
+    }
+
+    const expectedType =
+      this.type === "loan_repayment" ? "expense" : "income";
+
+    let accountingTotal = 0;
+
+    for (const entry of this.accountingEntries) {
+      if (entry.type !== expectedType) {
+        this.invalidate(
+          "accountingEntries",
+          "El tipo contable no corresponde al tipo de préstamo."
+        );
+        break;
+      }
+
+      accountingTotal += entry.amountMinor;
+    }
+
+    if (
+      !Number.isSafeInteger(accountingTotal) ||
+      accountingTotal > this.amountMinor
+    ) {
+      this.invalidate(
+        "accountingEntries",
+        "La clasificación contable no puede superar el importe total del pago."
+      );
+    }
+  }
+
   // Ingresos y gastos deben tener una categoría principal
   // o divisiones, pero nunca ambas opciones.
   if (
@@ -521,6 +644,13 @@ transactionSchema.index({
   workspaceId: 1,
   originalTransactionId: 1,
   status: 1,
+});
+
+// Consultar movimientos asociados a un préstamo.
+transactionSchema.index({
+  workspaceId: 1,
+  loanId: 1,
+  date: -1,
 });
 
 export type Transaction = InferSchemaType<

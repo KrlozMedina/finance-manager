@@ -1,6 +1,25 @@
+/**
+ * Tipos compartidos para la creación y administración de transacciones.
+ */
 
 export type FinancialTransactionType = "income" | "expense";
-export type TransactionStatus = "pending" | "confirmed";
+
+export type LoanTransactionType =
+  | "loan_disbursement"
+  | "loan_repayment"
+  | "debt_payment";
+
+export type TransactionType =
+  | FinancialTransactionType
+  | "transfer"
+  | LoanTransactionType
+  | "adjustment"
+  | "card_purchase"
+  | "card_interest"
+  | "card_payment"
+  | "card_refund";
+
+export type TransactionStatus = "pending" | "confirmed" | "cancelled";
 
 export interface CreateTransferTransactionInput {
   workspaceId: string;
@@ -34,6 +53,30 @@ export interface CreateFinancialTransactionInput {
     categoryId: string;
     amountMinor: number;
   }[];
+  notes?: string | null;
+  status?: TransactionStatus;
+  idempotencyKey?: string;
+}
+
+/**
+ * Movimiento asociado a un préstamo.
+ *
+ * loan_disbursement: accountId identifica la cuenta que recibe el desembolso.
+ * loan_repayment / debt_payment: accountId identifica la cuenta desde la que
+ * se realiza el pago.
+ *
+ * La contabilización y las reglas específicas se validan en el servicio.
+ */
+export interface CreateLoanTransactionInput {
+  workspaceId: string;
+  userId: string;
+  loanId: string;
+  accountId: string;
+  type: LoanTransactionType;
+  description: string;
+  amountMinor: number;
+  currency: string;
+  date?: Date;
   notes?: string | null;
   status?: TransactionStatus;
   idempotencyKey?: string;

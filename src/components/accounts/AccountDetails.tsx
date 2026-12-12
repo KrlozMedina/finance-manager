@@ -11,6 +11,8 @@ import TransactionForm, { type EditableTransactionInput } from "@/components/tra
 import CardRefundForm, { type RefundablePurchase } from "@/components/transactions/CardRefundForm";
 import { useWorkspace } from "@/contexts/WorkspaceProvider";
 import Button from "@/components/ui/Button";
+import LoanForm from "@/components/loans/LoanForm";
+import LoanPaymentForm from "@/components/loans/LoanPaymentForm";
 
 interface AccountWithBalance extends AccountCardData {
   balanceMinor: number;
@@ -20,6 +22,57 @@ interface AccountResponse {
   success: boolean;
   message?: string;
   data?: AccountWithBalance[];
+}
+
+interface Loan {
+  id: string;
+  name: string;
+  type: "payable" | "receivable";
+  counterparty: string;
+  origin: "new_disbursement" | "existing_balance";
+  principalMinor: number;
+  outstandingPrincipalMinor: number;
+  currency: string;
+  interestRate: string;
+  amortizationMethod: "french" | "variable_principal";
+  paymentFrequency: "weekly" | "biweekly" | "monthly" | "quarterly";
+  installmentCount: number | null;
+  startDate: string;
+  firstPaymentDate?: string | null;
+  dueDate?: string | null;
+  status: "active" | "paid" | "cancelled";
+  notes?: string | null;
+}
+
+interface LoanSchedule {
+  id: string;
+  installmentNumber: number;
+  dueDate: string;
+  principalMinor: number;
+  interestMinor: number;
+  otherChargesMinor: number;
+  principalPaidMinor: number;
+  interestPaidMinor: number;
+  otherChargesPaidMinor: number;
+  balanceAfterMinor: number;
+  status: "pending" | "partial" | "paid" | "cancelled";
+}
+
+interface LoansResponse {
+  success: boolean;
+  message?: string;
+  data?: Loan[];
+}
+
+interface LoanSchedulesResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    loanId: string;
+    currentScheduleVersion: number;
+    totalInstallments: number;
+    schedules: LoanSchedule[];
+  };
 }
 
 interface PopulatedAccount {
@@ -92,6 +145,26 @@ type TransactionType =
 
 const PAGE_SIZE = 20;
 
+const PAYMENT_FREQUENCY_LABELS: Record<Loan["paymentFrequency"], string> = {
+  weekly: "Semanal",
+  biweekly: "Quincenal",
+  monthly: "Mensual",
+  quarterly: "Trimestral",
+};
+
+const LOAN_STATUS_LABELS: Record<Loan["status"], string> = {
+  active: "Activo",
+  paid: "Pagado",
+  cancelled: "Cancelado",
+};
+
+const SCHEDULE_STATUS_LABELS: Record<LoanSchedule["status"], string> = {
+  pending: "Pendiente",
+  partial: "Parcial",
+  paid: "Pagada",
+  cancelled: "Cancelada",
+};
+
 const ACCOUNT_TYPE_LABELS: Record<AccountCardData["type"], string> = {
   bank: "Cuenta bancaria",
   savings: "Cuenta de ahorros",
@@ -157,6 +230,13 @@ export default function AccountDetails() {
   const workspaceId = activeWorkspace?.id;
 
   const [account, setAccount] = useState<AccountWithBalance | null>(null);
+  const [loans, setLoans] = useState<Loan[]>([]);
+  const [loadingLoans, setLoadingLoans] = useState(false);
+  const [loansError, setLoansError] = useState("");
+  const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
+  const [loanSchedules, setLoanSchedules] = useState<Record<string, LoanSchedule[]>>({});
+  const [loadingSchedules, setLoadingSchedules] = useState<Record<string, boolean>>({});
+  const [scheduleErrors, setScheduleErrors] = useState<Record<string, string>>({});
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -168,6 +248,15 @@ export default function AccountDetails() {
   const [status, setStatus] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [selectedLoanPayment, setSelectedLoanPayment] = useState<{
+    loan: Loan;
+    schedule: LoanSchedule;
+  } | null>(null);
+  const [showLoanPaymentSelector, setShowLoanPaymentSelector] = useState(false);
+  const [paymentSelectorLoanId, setPaymentSelectorLoanId] = useState("");
+  const [paymentSelectorScheduleId, setPaymentSelectorScheduleId] = useState("");
+  const [loadingPaymentSchedules, setLoadingPaymentSchedules] = useState(false);
+  const [paymentSelectorError, setPaymentSelectorError] = useState("");
 
   const [loadingAccount, setLoadingAccount] = useState(true);
   const [loadingTransactions, setLoadingTransactions] = useState(true);
@@ -175,6 +264,7 @@ export default function AccountDetails() {
   const [showPurchaseForm, setShowPurchaseForm] = useState(false);
   const [showCardPaymentForm, setShowCardPaymentForm] = useState(false);
   const [showMovementForm, setShowMovementForm] = useState(false);
+  const [showLoanForm, setShowLoanForm] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<EditableTransactionInput | null>(null);
   const [movementType, setMovementType] = useState<"income" | "expense" | "transfer">("expense");
   const [selectedPurchaseForRefund, setSelectedPurchaseForRefund] = useState<Transaction | null>(null);
@@ -228,6 +318,7 @@ export default function AccountDetails() {
 
   const loadTransactions = useCallback(async (signal?: AbortSignal) => {
     try {
+      setLoadingTransactions(true);
       const query = new URLSearchParams({
         accountId,
         page: String(pagination.page),
@@ -282,62 +373,150 @@ export default function AccountDetails() {
     if (isWorkspaceLoading || !workspaceId) return;
 
     const controller = new AbortController();
-    const query = new URLSearchParams({
-      accountId,
-      page: String(pagination.page),
-      limit: String(PAGE_SIZE),
-    });
-
-    if (type) query.set("type", type);
-    if (status) query.set("status", status);
-    if (startDate) query.set("startDate", startDate);
-    if (endDate) query.set("endDate", endDate);
-
-    void fetch(`/api/v1/transactions?${query.toString()}`, {
-      credentials: "include",
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const result: TransactionsResponse = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(
-            result.message || "No fue posible consultar los movimientos."
-          );
-        }
-
-        setTransactions(result.data ?? []);
-        setPagination((current) => ({
-          ...current,
-          total: result.pagination?.total ?? 0,
-          totalPages: result.pagination?.totalPages ?? 0,
-        }));
-      })
-      .catch((err: unknown) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Error al consultar los movimientos."
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingTransactions(false);
-      });
+    void loadTransactions(controller.signal);
 
     return () => controller.abort();
-  }, [
-    accountId,
-    pagination.page,
-    type,
-    status,
-    startDate,
-    endDate,
-    workspaceId,
-    isWorkspaceLoading,
-  ]);
+  }, [loadTransactions, workspaceId, isWorkspaceLoading]);
+
+  useEffect(() => {
+    if (!account || (account.type !== "loan_liability" && account.type !== "loan_receivable")) {
+      setLoans([]);
+      setExpandedLoanId(null);
+      setLoanSchedules({});
+      return;
+    }
+
+    const controller = new AbortController();
+    // Capturar el ID antes de entrar en la función async para conservar
+    // el estrechamiento de tipo de `account`.
+    const selectedAccountId = account.id;
+
+    async function loadLoans() {
+      try {
+        setLoadingLoans(true);
+        setLoansError("");
+
+        const response = await fetch(`/api/v1/accounts/${selectedAccountId}/loans`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result: LoansResponse = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "No fue posible consultar los préstamos.");
+        }
+
+        setLoans(result.data ?? []);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        setLoansError(err instanceof Error ? err.message : "Error al consultar los préstamos.");
+      } finally {
+        if (!controller.signal.aborted) setLoadingLoans(false);
+      }
+    }
+
+    void loadLoans();
+    return () => controller.abort();
+  }, [account]);
+
+  async function toggleLoanSchedule(loanId: string) {
+    if (expandedLoanId === loanId) {
+      setExpandedLoanId(null);
+      return;
+    }
+
+    setExpandedLoanId(loanId);
+    if (loanSchedules[loanId]) return;
+
+    try {
+      setLoadingSchedules((current) => ({ ...current, [loanId]: true }));
+      setScheduleErrors((current) => ({ ...current, [loanId]: "" }));
+
+      const response = await fetch(`/api/v1/loans/${loanId}/schedules`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const result: LoanSchedulesResponse = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(result.message || "No fue posible consultar el cronograma.");
+      }
+
+      setLoanSchedules((current) => ({
+        ...current,
+        [loanId]: result.data!.schedules,
+      }));
+    } catch (err) {
+      setScheduleErrors((current) => ({
+        ...current,
+        [loanId]: err instanceof Error ? err.message : "Error al consultar el cronograma.",
+      }));
+    } finally {
+      setLoadingSchedules((current) => ({ ...current, [loanId]: false }));
+    }
+  }
+
+  async function handlePaymentLoanChange(loanId: string) {
+    setPaymentSelectorLoanId(loanId);
+    setPaymentSelectorScheduleId("");
+    setPaymentSelectorError("");
+
+    if (!loanId) return;
+
+    const cachedSchedules = loanSchedules[loanId];
+    if (cachedSchedules) {
+      if (!cachedSchedules.some((schedule) =>
+        schedule.status === "pending" || schedule.status === "partial"
+      )) {
+        setPaymentSelectorError("Este préstamo no tiene cuotas pendientes.");
+      }
+      return;
+    }
+
+    try {
+      setLoadingPaymentSchedules(true);
+      const response = await fetch(`/api/v1/loans/${loanId}/schedules`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const result: LoanSchedulesResponse = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(result.message || "No fue posible consultar las cuotas.");
+      }
+
+      const schedules = result.data.schedules;
+      setLoanSchedules((current) => ({ ...current, [loanId]: schedules }));
+
+      if (!schedules.some((schedule) =>
+        schedule.status === "pending" || schedule.status === "partial"
+      )) {
+        setPaymentSelectorError("Este préstamo no tiene cuotas pendientes.");
+      }
+    } catch (err) {
+      setPaymentSelectorError(
+        err instanceof Error ? err.message : "Error al consultar las cuotas."
+      );
+    } finally {
+      setLoadingPaymentSchedules(false);
+    }
+  }
+
+  function openPaymentForm() {
+    const loan = loans.find((item) => item.id === paymentSelectorLoanId);
+    const schedule = loanSchedules[paymentSelectorLoanId]?.find(
+      (item) => item.id === paymentSelectorScheduleId
+    );
+
+    if (!loan || !schedule || loan.status !== "active") {
+      setPaymentSelectorError("Selecciona un préstamo activo y una cuota válida.");
+      return;
+    }
+
+    setShowLoanPaymentSelector(false);
+    setSelectedLoanPayment({ loan, schedule });
+  }
 
   async function handlePendingAction(
     transactionId: string,
@@ -459,6 +638,144 @@ export default function AccountDetails() {
 
   return (
     <section className={styles.container}>
+      {showLoanForm &&
+        (account.type === "loan_liability" || account.type === "loan_receivable") && (
+          <div className={styles.modalOverlay} role="presentation">
+            <div
+              className={styles.modalContent}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Registrar préstamo"
+            >
+              <LoanForm
+                accountId={account.id}
+                accountName={account.name}
+                accountType={account.type}
+                currency={account.currency}
+                onClose={() => setShowLoanForm(false)}
+                onSuccess={() => window.location.reload()}
+              />
+            </div>
+          </div>
+        )}
+
+      {showLoanPaymentSelector && (
+        <div className={styles.modalOverlay} role="presentation">
+          <div
+            className={styles.modalContent}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="loan-payment-selector-title"
+          >
+            <div className={styles.selectorHeader}>
+              <div>
+                <p className={styles.eyebrow}>Gestión de préstamos</p>
+                <h2 id="loan-payment-selector-title">Registrar pago</h2>
+                <p>Selecciona el préstamo y la cuota que deseas pagar.</p>
+              </div>
+              <Button
+                type="button"
+                onClick={() => setShowLoanPaymentSelector(false)}
+              >
+                Cerrar
+              </Button>
+            </div>
+
+            <div className={styles.selectorField}>
+              <label htmlFor="payment-loan-select">Préstamo</label>
+              <select
+                id="payment-loan-select"
+                value={paymentSelectorLoanId}
+                onChange={(event) => void handlePaymentLoanChange(event.target.value)}
+                disabled={loadingPaymentSchedules}
+              >
+                <option value="">Selecciona un préstamo</option>
+                {loans
+                  .filter((loan) => loan.status === "active")
+                  .map((loan) => (
+                    <option key={loan.id} value={loan.id}>
+                      {loan.name} · {loan.counterparty}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            {paymentSelectorLoanId && (
+              <div className={styles.selectorField}>
+                <label htmlFor="payment-schedule-select">Cuota</label>
+                {loadingPaymentSchedules ? (
+                  <p className={styles.state}>Cargando cuotas...</p>
+                ) : (
+                  <select
+                    id="payment-schedule-select"
+                    value={paymentSelectorScheduleId}
+                    onChange={(event) => setPaymentSelectorScheduleId(event.target.value)}
+                    disabled={!(loanSchedules[paymentSelectorLoanId] ?? []).some(
+                      (schedule) => schedule.status === "pending" || schedule.status === "partial"
+                    )}
+                  >
+                    <option value="">Selecciona una cuota</option>
+                    {(loanSchedules[paymentSelectorLoanId] ?? [])
+                      .filter((schedule) =>
+                        schedule.status === "pending" || schedule.status === "partial"
+                      )
+                      .map((schedule) => (
+                        <option key={schedule.id} value={schedule.id}>
+                          Cuota {schedule.installmentNumber} · {formatDate(schedule.dueDate)} ·{" "}
+                          {SCHEDULE_STATUS_LABELS[schedule.status]}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {paymentSelectorError && (
+              <p className={styles.error} role="alert">{paymentSelectorError}</p>
+            )}
+
+            <div className={styles.selectorActions}>
+              <Button
+                type="button"
+                onClick={() => setShowLoanPaymentSelector(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                className={styles.purchaseButton}
+                disabled={
+                  loadingPaymentSchedules ||
+                  !paymentSelectorLoanId ||
+                  !paymentSelectorScheduleId
+                }
+                onClick={openPaymentForm}
+              >
+                Continuar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedLoanPayment && (
+        <div className={styles.modalOverlay} role="presentation">
+          <div
+            className={styles.modalContent}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Registrar pago de cuota"
+          >
+            <LoanPaymentForm
+              loan={selectedLoanPayment.loan}
+              schedule={selectedLoanPayment.schedule}
+              onClose={() => setSelectedLoanPayment(null)}
+              onSuccess={() => window.location.reload()}
+            />
+          </div>
+        </div>
+      )}
+
       {showPurchaseForm && account.type === "credit_card" && (
         <div className={styles.modalOverlay} role="presentation">
           <div className={styles.modalContent} role="dialog" aria-modal="true" aria-label="Registrar compra con tarjeta">
@@ -548,21 +865,6 @@ export default function AccountDetails() {
               </Button>
             </>
           )}
-          {account.status === "active" &&
-            (account.type === "loan_liability" ||
-              account.type === "loan_receivable") && (
-              <Button
-                type="button"
-                className={styles.purchaseButton}
-                onClick={() => {
-                  setMovementType("transfer");
-                  setShowMovementForm(true);
-                }}
-              >
-                Registrar transferencia
-              </Button>
-            )}
-
           {account.status === "active" &&
             account.type !== "credit_card" &&
             account.type !== "loan_liability" &&
@@ -664,6 +966,158 @@ export default function AccountDetails() {
           )}
         </dl>
       </section>
+
+      {(account.type === "loan_liability" || account.type === "loan_receivable") && (
+        <section className={styles.loansSection}>
+          <div className={styles.historyHeader}>
+            <div>
+              <h2>Préstamos asociados</h2>
+              <p>{loans.length} {loans.length === 1 ? "préstamo registrado" : "préstamos registrados"}</p>
+            </div>
+            <div className={styles.loanSectionActions}>
+              {account.status === "active" && loans.some((loan) => loan.status === "active") && (
+                <Button
+                  type="button"
+                  className={styles.purchaseButton}
+                  onClick={() => {
+                    setPaymentSelectorLoanId("");
+                    setPaymentSelectorScheduleId("");
+                    setPaymentSelectorError("");
+                    setShowLoanPaymentSelector(true);
+                  }}
+                >
+                  Registrar pago
+                </Button>
+              )}
+              {account.status === "active" && (
+                <Button
+                  type="button"
+                  className={styles.purchaseButton}
+                  onClick={() => setShowLoanForm(true)}
+                >
+                  Registrar préstamo
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {loansError && <p className={styles.error}>{loansError}</p>}
+          {loadingLoans ? (
+            <div className={styles.state}>Cargando préstamos...</div>
+          ) : loans.length === 0 ? (
+            <div className={styles.empty}>No hay préstamos asociados a esta cuenta.</div>
+          ) : (
+            <div className={styles.loansList}>
+              {loans.map((loan) => {
+                const isExpanded = expandedLoanId === loan.id;
+                const schedules = loanSchedules[loan.id] ?? [];
+
+                return (
+                  <article className={styles.loanCard} key={loan.id}>
+                    <div className={styles.loanCardHeader}>
+                      <div className={styles.loanTitle}>
+                        <h3>{loan.name}</h3>
+                        <p>{loan.counterparty}</p>
+                      </div>
+                      <span className={`${styles.loanStatus} ${styles[`loanStatus_${loan.status}`]}`}>
+                        {LOAN_STATUS_LABELS[loan.status]}
+                      </span>
+                    </div>
+
+                    <dl className={styles.loanDetails}>
+                      <div>
+                        <dt>Capital inicial</dt>
+                        <dd>{formatAmount(loan.principalMinor, loan.currency)}</dd>
+                      </div>
+                      <div>
+                        <dt>Capital pendiente</dt>
+                        <dd>{formatAmount(loan.outstandingPrincipalMinor, loan.currency)}</dd>
+                      </div>
+                      <div>
+                        <dt>Tasa E.A.</dt>
+                        <dd>{loan.interestRate}%</dd>
+                      </div>
+                      <div>
+                        <dt>Frecuencia</dt>
+                        <dd>{PAYMENT_FREQUENCY_LABELS[loan.paymentFrequency]}</dd>
+                      </div>
+                      <div>
+                        <dt>Amortización</dt>
+                        <dd>{loan.amortizationMethod === "french" ? "Cuota fija (francés)" : "Capital variable"}</dd>
+                      </div>
+                      <div>
+                        <dt>Cuotas pactadas</dt>
+                        <dd>{loan.installmentCount ?? "No definido"}</dd>
+                      </div>
+                    </dl>
+
+                    <div className={styles.loanCardActions}>
+                      <Button type="button" onClick={() => void toggleLoanSchedule(loan.id)}>
+                        {isExpanded ? "Ocultar cronograma" : "Consultar cronograma"}
+                      </Button>
+                    </div>
+
+                    {isExpanded && (
+                      <div className={styles.scheduleSection}>
+                        {scheduleErrors[loan.id] && (
+                          <p className={styles.error}>{scheduleErrors[loan.id]}</p>
+                        )}
+                        {loadingSchedules[loan.id] ? (
+                          <div className={styles.state}>Cargando cronograma...</div>
+                        ) : schedules.length === 0 ? (
+                          <div className={styles.empty}>Este préstamo no tiene cuotas en su cronograma vigente.</div>
+                        ) : (
+                          <div className={styles.tableWrapper}>
+                            <table className={styles.table}>
+                              <thead>
+                                <tr>
+                                  <th>Cuota</th>
+                                  <th>Vencimiento</th>
+                                  <th>Capital</th>
+                                  <th>Intereses</th>
+                                  <th>Otros cargos</th>
+                                  <th>Total programado</th>
+                                  <th>Total pagado</th>
+                                  <th>Saldo posterior</th>
+                                  <th>Estado</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {schedules.map((schedule) => {
+                                  const scheduledTotal = schedule.principalMinor + schedule.interestMinor + schedule.otherChargesMinor;
+                                  const paidTotal = schedule.principalPaidMinor + schedule.interestPaidMinor + schedule.otherChargesPaidMinor;
+
+                                  return (
+                                    <tr key={schedule.id}>
+                                      <td>{schedule.installmentNumber}</td>
+                                      <td>{formatDate(schedule.dueDate)}</td>
+                                      <td>{formatAmount(schedule.principalMinor, loan.currency)}</td>
+                                      <td>{formatAmount(schedule.interestMinor, loan.currency)}</td>
+                                      <td>{formatAmount(schedule.otherChargesMinor, loan.currency)}</td>
+                                      <td>{formatAmount(scheduledTotal, loan.currency)}</td>
+                                      <td>{formatAmount(paidTotal, loan.currency)}</td>
+                                      <td>{formatAmount(schedule.balanceAfterMinor, loan.currency)}</td>
+                                      <td>
+                                        <span className={`${styles.loanStatus} ${styles[`scheduleStatus_${schedule.status}`]}`}>
+                                          {SCHEDULE_STATUS_LABELS[schedule.status]}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       <section className={styles.history}>
         <div className={styles.historyHeader}>
