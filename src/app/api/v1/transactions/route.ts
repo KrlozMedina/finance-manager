@@ -4,6 +4,7 @@ import { getActiveWorkspace } from "@/lib/auth/get-active-workspace";
 import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permission";
 import { connectDB } from "@/lib/mongodb/connection";
 import { TransactionModel } from "@/modules/transactions/transaction.model";
+import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
 import {
   createFinancialTransaction,
   createTransferTransaction,
@@ -342,6 +343,21 @@ export async function GET(request: Request) {
         .lean(),
       TransactionModel.countDocuments(filters),
     ]);
+
+    // Detectar movimientos revertidos sin modificar su estado original.
+    // La consulta se limita a los movimientos de la página actual y al workspace.
+    const transactionIds = transactions.map((transaction) => transaction._id);
+    const reversedTransactionIds = transactionIds.length > 0
+      ? await LedgerEntryModel.distinct("transactionId", {
+          workspaceId,
+          transactionId: { $in: transactionIds },
+          type: "reversal",
+        })
+      : [];
+    const reversedTransactionIdSet = new Set(
+      reversedTransactionIds.map((id) => id.toString())
+    );
+
     return NextResponse.json({
       success: true,
       data: transactions.map((transaction) => ({
@@ -349,6 +365,7 @@ export async function GET(request: Request) {
         id: transaction._id.toString(),
         workspaceId: transaction.workspaceId.toString(),
         createdBy: transaction.createdBy.toString(),
+        reversed: reversedTransactionIdSet.has(transaction._id.toString()),
       })),
       pagination: {
         page,

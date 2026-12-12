@@ -5,6 +5,7 @@ import { connectDB } from "@/lib/mongodb/connection";
 import { AccountModel } from "@/modules/accounts/account.model";
 import { LoanModel } from "./loan.model";
 import LoanScheduleModel from "./loan-schedule.model";
+import LoanPaymentModel from "./loan-payment.model";
 
 import { TransactionModel } from "@/modules/transactions/transaction.model";
 import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
@@ -79,6 +80,31 @@ function assertValidDate(value: Date, field: string): void {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
     throw new LoanServiceError(`${field} no es una fecha válida.`);
   }
+}
+
+/**
+ * Devuelve la fecha calendario correspondiente a una fecha/hora en Colombia.
+ * Se usa para comparar vencimientos y cuotas sin que la hora UTC altere el día.
+ */
+function getBogotaDateKey(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function isBogotaCalendarDateBefore(left: Date, right: Date): boolean {
+  return getBogotaDateKey(left) < getBogotaDateKey(right);
 }
 
 function assertPositiveSafeInteger(value: number, field: string): void {
@@ -202,6 +228,312 @@ function generateSchedule(input: {
   }
 }
 
+
+export interface UpdateLoanInput {
+  workspaceId: string;
+  loanId: string;
+  name?: string;
+  counterparty?: string;
+  notes?: string | null;
+}
+
+/**
+ * Actualiza únicamente información descriptiva del préstamo.
+ * No modifica capital, saldo, tasa, fechas ni cronogramas.
+ */
+export async function updateLoan(input: UpdateLoanInput): Promise<unknown> {
+  const { workspaceId, loanId } = input;
+
+  if (!isValidObjectId(workspaceId) || !isValidObjectId(loanId)) {
+    throw new LoanServiceError("El espacio de trabajo o el préstamo no es válido.");
+  }
+
+  const updates: Record<string, string | null> = {};
+
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (name.length < 2 || name.length > 120) {
+      throw new LoanServiceError("El nombre debe tener entre 2 y 120 caracteres.");
+    }
+    updates.name = name;
+  }
+
+  if (input.counterparty !== undefined) {
+    const counterparty = input.counterparty.trim();
+    if (!counterparty || counterparty.length > 120) {
+      throw new LoanServiceError("La contraparte debe tener entre 1 y 120 caracteres.");
+    }
+    updates.counterparty = counterparty;
+  }
+
+  if (input.notes !== undefined) {
+    const notes = input.notes?.trim() ?? "";
+    if (notes.length > 1000) {
+      throw new LoanServiceError("Las notas no pueden superar los 1000 caracteres.");
+    }
+    updates.notes = notes || null;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    throw new LoanServiceError("Debes indicar al menos un campo para actualizar.");
+  }
+
+  await connectDB();
+
+  const loan = await LoanModel.findOneAndUpdate(
+    {
+      _id: new Types.ObjectId(loanId),
+      workspaceId: new Types.ObjectId(workspaceId),
+      status: "active",
+    },
+    { $set: updates },
+    { new: true, runValidators: true },
+  );
+
+  if (!loan) {
+    throw new LoanServiceError(
+      "No se encontró el préstamo activo en este espacio de trabajo.",
+      404,
+    );
+  }
+
+  return loan;
+}
+
+
+export interface CancelLoanInput {
+  workspaceId: string;
+  userId: string;
+  loanId: string;
+}
+
+/**
+ * Cancela un préstamo recién desembolsado sin eliminar su historial contable.
+ * Los movimientos originales permanecen intactos y se compensan con reversos.
+ */
+export async function cancelLoan(input: CancelLoanInput) {
+  const { workspaceId, userId, loanId } = input;
+
+  if (
+    !isValidObjectId(workspaceId) ||
+    !isValidObjectId(userId) ||
+    !isValidObjectId(loanId)
+  ) {
+    throw new LoanServiceError(
+      "Los identificadores del workspace, usuario o préstamo no son válidos.",
+    );
+  }
+
+  await connectDB();
+
+  const session = await mongoose.startSession();
+
+  try {
+    const result = await session.withTransaction(async () => {
+      const workspaceObjectId = new Types.ObjectId(workspaceId);
+      const userObjectId = new Types.ObjectId(userId);
+      const loanObjectId = new Types.ObjectId(loanId);
+
+      const loan = await LoanModel.findOne({
+        _id: loanObjectId,
+        workspaceId: workspaceObjectId,
+        status: "active",
+      }).session(session);
+
+      if (!loan) {
+        throw new LoanServiceError(
+          "No se encontró un préstamo activo en este espacio de trabajo.",
+          404,
+        );
+      }
+
+      if (loan.origin !== "new_disbursement") {
+        throw new LoanServiceError(
+          "Solo se pueden cancelar préstamos cuyo origen sea un nuevo desembolso.",
+          409,
+        );
+      }
+
+      if (loan.outstandingPrincipalMinor !== loan.principalMinor) {
+        throw new LoanServiceError(
+          "El saldo pendiente no coincide con el capital inicial. No se puede cancelar con seguridad.",
+          409,
+        );
+      }
+
+      // Este bloqueo debe ser compartido por cancelaciones y pagos, incluso
+      // cuando el pago solo contiene intereses o cargos.
+      const lockResult = await AccountModel.updateOne(
+        {
+          _id: loan.accountId,
+          workspaceId: workspaceObjectId,
+          status: "active",
+        },
+        { $inc: { loanAssociationVersion: 1 } },
+        { session },
+      );
+
+      if (lockResult.modifiedCount !== 1) {
+        throw new LoanServiceError(
+          "No se pudo bloquear la cuenta asociada al préstamo. Inténtalo nuevamente.",
+          409,
+        );
+      }
+
+      // La existencia de cualquier pago impide cancelar, incluso si solo
+      // contiene intereses/cargos o un abono extraordinario.
+      const existingPayment = await LoanPaymentModel.findOne({
+        workspaceId: workspaceObjectId,
+        loanId: loanObjectId,
+      }).session(session);
+
+      if (existingPayment) {
+        throw new LoanServiceError(
+          "No se puede cancelar un préstamo que ya tiene pagos registrados.",
+          409,
+        );
+      }
+
+      const settledSchedule = await LoanScheduleModel.findOne({
+        workspaceId: workspaceObjectId,
+        loanId: loanObjectId,
+        status: { $in: ["partial", "paid"] },
+      }).session(session);
+
+      if (settledSchedule) {
+        throw new LoanServiceError(
+          "No se puede cancelar el préstamo porque existen cuotas parciales o pagadas.",
+          409,
+        );
+      }
+
+      const originalTransaction = await TransactionModel.findOne({
+        workspaceId: workspaceObjectId,
+        loanId: loanObjectId,
+        type: "loan_disbursement",
+        status: "confirmed",
+        deletedAt: null,
+      }).session(session);
+
+      if (!originalTransaction) {
+        throw new LoanServiceError(
+          "No se encontró el desembolso original confirmado del préstamo.",
+          409,
+        );
+      }
+
+      const originalEntries = await LedgerEntryModel.find({
+        workspaceId: workspaceObjectId,
+        transactionId: originalTransaction._id,
+        reversalOf: null,
+      }).session(session);
+
+      const expectedCashType =
+        loan.type === "payable" ? "transfer_in" : "transfer_out";
+      const expectedCashAmount =
+        loan.type === "payable"
+          ? loan.principalMinor
+          : -loan.principalMinor;
+      const expectedLoanAmount =
+        loan.type === "payable"
+          ? -loan.principalMinor
+          : loan.principalMinor;
+
+      const cashEntry = originalEntries.find(
+        (entry: { accountId: Types.ObjectId; type: string; amountMinor: number }) =>
+          entry.accountId.toString() === loan.disbursementAccountId?.toString() &&
+          entry.type === expectedCashType &&
+          entry.amountMinor === expectedCashAmount,
+      );
+      const loanEntry = originalEntries.find(
+        (entry: { accountId: Types.ObjectId; type: string; amountMinor: number }) =>
+          entry.accountId.toString() === loan.accountId.toString() &&
+          entry.type === "loan_disbursement" &&
+          entry.amountMinor === expectedLoanAmount,
+      );
+
+      if (
+        originalEntries.length !== 2 ||
+        !cashEntry ||
+        !loanEntry ||
+        originalEntries.some((entry: { currency: string }) => entry.currency !== loan.currency) ||
+        originalTransaction.accountId.toString() !== loan.disbursementAccountId?.toString() ||
+        originalTransaction.amountMinor !== loan.principalMinor ||
+        originalTransaction.currency !== loan.currency
+      ) {
+        throw new LoanServiceError(
+          "Los movimientos contables del desembolso no coinciden con los datos del préstamo. No se puede cancelar con seguridad.",
+          409,
+        );
+      }
+
+      const alreadyReversed = await LedgerEntryModel.findOne({
+        workspaceId: workspaceObjectId,
+        type: "reversal",
+        reversalOf: { $in: originalEntries.map(
+          (entry: { _id: Types.ObjectId }) => entry._id,
+        ) },
+      }).session(session);
+
+      if (alreadyReversed) {
+        throw new LoanServiceError(
+          "El desembolso ya tiene movimientos de reversión registrados.",
+          409,
+        );
+      }
+
+      const reversalDate = new Date();
+      const reversalEntries = originalEntries.map(
+        (entry: {
+          _id: Types.ObjectId;
+          accountId: Types.ObjectId;
+          amountMinor: number;
+          currency: string;
+        }) => ({
+          workspaceId: workspaceObjectId,
+          transactionId: originalTransaction._id,
+          accountId: entry.accountId,
+          type: "reversal" as const,
+          amountMinor: -entry.amountMinor,
+          currency: entry.currency,
+          effectiveAt: reversalDate,
+          reversalOf: entry._id,
+          createdBy: userObjectId,
+        }),
+      );
+
+      await LedgerEntryModel.create(reversalEntries, {
+        session,
+        ordered: true,
+      });
+
+      await LoanScheduleModel.updateMany(
+        {
+          workspaceId: workspaceObjectId,
+          loanId: loanObjectId,
+          status: "pending",
+        },
+        { $set: { status: "cancelled" } },
+        { session },
+      );
+
+      loan.status = "cancelled";
+      loan.outstandingPrincipalMinor = 0;
+      await loan.save({ session });
+
+      return { loan, reversals: reversalEntries };
+    });
+
+    if (!result) {
+      throw new LoanServiceError("No se pudo cancelar el préstamo.", 500);
+    }
+
+    return result;
+  } finally {
+    await session.endSession();
+  }
+}
+
 export async function createLoan(
   input: CreateLoanInput,
 ): Promise<CreateLoanResult> {
@@ -279,9 +611,9 @@ export async function createLoan(
   if (dueDate) {
     assertValidDate(dueDate, "La fecha de vencimiento");
 
-    if (dueDate < startDate) {
+    if (isBogotaCalendarDateBefore(dueDate, startDate)) {
       throw new LoanServiceError(
-        "El vencimiento no puede ser anterior al inicio del préstamo.",
+        "El vencimiento no puede ser anterior al día de inicio del préstamo.",
       );
     }
   }
@@ -293,9 +625,9 @@ export async function createLoan(
   if (firstPaymentDate) {
     assertValidDate(firstPaymentDate, "La primera fecha de pago");
 
-    if (firstPaymentDate < startDate) {
+    if (isBogotaCalendarDateBefore(firstPaymentDate, startDate)) {
       throw new LoanServiceError(
-        "La primera cuota no puede ser anterior al inicio del préstamo.",
+        "La primera cuota no puede ser anterior al día de inicio del préstamo.",
       );
     }
   }
@@ -507,7 +839,10 @@ export async function createLoan(
       if (
         dueDate &&
         scheduleItems.length > 0 &&
-        scheduleItems[scheduleItems.length - 1].dueDate > dueDate
+        isBogotaCalendarDateBefore(
+          dueDate,
+          scheduleItems[scheduleItems.length - 1].dueDate,
+        )
       ) {
         throw new LoanServiceError(
           "La última cuota del cronograma supera la fecha de vencimiento.",

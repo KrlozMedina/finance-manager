@@ -87,13 +87,32 @@ function flattenCategories(
   ]);
 }
 
-function getToday(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
+function getBogotaDateTime(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
 
-  return `${year}-${month}-${day}`;
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+/**
+ * Interpreta el valor de datetime-local como hora de Colombia (UTC-5)
+ * y lo convierte al instante UTC que espera el backend.
+ */
+function toBogotaISOString(value: string): string {
+  return new Date(`${value}:00-05:00`).toISOString();
 }
 
 export default function LoanPaymentForm({
@@ -122,7 +141,7 @@ export default function LoanPaymentForm({
   const [categories, setCategories] = useState<CategoryOption[]>([]);
 
   const [paymentAccountId, setPaymentAccountId] = useState("");
-  const [paymentDate, setPaymentDate] = useState(getToday);
+  const [paymentDateTime, setPaymentDateTime] = useState(getBogotaDateTime);
 
   const [principal, setPrincipal] = useState(
     fromMinorUnits(pendingPrincipal, loan.currency)
@@ -266,10 +285,11 @@ export default function LoanPaymentForm({
       return;
     }
 
-    if (!paymentDate || Number.isNaN(new Date(
-      `${paymentDate}T12:00:00`
-    ).getTime())) {
-      setError("Selecciona una fecha de pago válida.");
+    if (
+      !paymentDateTime ||
+      Number.isNaN(new Date(`${paymentDateTime}:00-05:00`).getTime())
+    ) {
+      setError("Selecciona una fecha y hora de pago válidas.");
       return;
     }
 
@@ -322,9 +342,7 @@ export default function LoanPaymentForm({
           },
           body: JSON.stringify({
             paymentAccountId,
-            paymentDate: new Date(
-              `${paymentDate}T12:00:00`
-            ).toISOString(),
+            paymentDate: toBogotaISOString(paymentDateTime),
             allocations: [
               {
                 allocationType: "installment",
@@ -444,12 +462,12 @@ export default function LoanPaymentForm({
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="loan-payment-date">Fecha del pago</label>
+            <label htmlFor="loan-payment-date">Fecha y hora del pago</label>
             <input
               id="loan-payment-date"
-              type="date"
-              value={paymentDate}
-              onChange={(event) => setPaymentDate(event.target.value)}
+              type="datetime-local"
+              value={paymentDateTime}
+              onChange={(event) => setPaymentDateTime(event.target.value)}
               disabled={submitting}
               required
             />

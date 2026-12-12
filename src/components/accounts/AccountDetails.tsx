@@ -102,6 +102,7 @@ interface Transaction {
   currency: string;
   date: string;
   status: string;
+  reversed?: boolean;
   accountId: string | PopulatedAccount;
   destinationAccountId?: string | PopulatedAccount | null;
   creditCardAccountId?: string | PopulatedAccount | null;
@@ -233,6 +234,8 @@ export default function AccountDetails() {
   const [loans, setLoans] = useState<Loan[]>([]);
   const [loadingLoans, setLoadingLoans] = useState(false);
   const [loansError, setLoansError] = useState("");
+  const [cancellingLoanId, setCancellingLoanId] = useState<string | null>(null);
+  const [loanCancellationError, setLoanCancellationError] = useState("");
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
   const [loanSchedules, setLoanSchedules] = useState<Record<string, LoanSchedule[]>>({});
   const [loadingSchedules, setLoadingSchedules] = useState<Record<string, boolean>>({});
@@ -265,6 +268,7 @@ export default function AccountDetails() {
   const [showCardPaymentForm, setShowCardPaymentForm] = useState(false);
   const [showMovementForm, setShowMovementForm] = useState(false);
   const [showLoanForm, setShowLoanForm] = useState(false);
+  const [editingLoan, setEditingLoan] = useState<Loan | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<EditableTransactionInput | null>(null);
   const [movementType, setMovementType] = useState<"income" | "expense" | "transfer">("expense");
   const [selectedPurchaseForRefund, setSelectedPurchaseForRefund] = useState<Transaction | null>(null);
@@ -419,6 +423,76 @@ export default function AccountDetails() {
     void loadLoans();
     return () => controller.abort();
   }, [account]);
+
+  async function handleCancelLoan(loan: Loan) {
+    const confirmed = window.confirm(
+      `¿Deseas cancelar el préstamo "${loan.name}"? Se revertirá el desembolso original y se cancelarán las cuotas pendientes. Esta acción no se puede deshacer.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setCancellingLoanId(loan.id);
+      setLoanCancellationError("");
+
+      const response = await fetch(`/api/v1/loans/${loan.id}/cancel`, {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const result: { success: boolean; message?: string } = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "No fue posible cancelar el préstamo.");
+      }
+
+      setLoans((current) =>
+        current.map((item) =>
+          item.id === loan.id
+            ? { ...item, status: "cancelled" as const, outstandingPrincipalMinor: 0 }
+            : item
+        )
+      );
+
+      setLoanSchedules((current) => ({
+        ...current,
+        [loan.id]: (current[loan.id] ?? []).map((schedule) => ({
+          ...schedule,
+          status: schedule.status === "pending" ? "cancelled" : schedule.status,
+        })),
+      }));
+
+      // Actualizar el saldo de la cuenta después de revertir el desembolso.
+      try {
+        const accountResponse = await fetch("/api/v1/accounts/summary", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        const accountResult: AccountResponse = await accountResponse.json();
+
+        if (accountResponse.ok && accountResult.success) {
+          const refreshedAccount = accountResult.data?.find((item) => item.id === accountId);
+          if (refreshedAccount) setAccount(refreshedAccount);
+        } else {
+          setLoanCancellationError(
+            "El préstamo se canceló, pero no fue posible actualizar el saldo. Recarga la página."
+          );
+        }
+      } catch {
+        setLoanCancellationError(
+          "El préstamo se canceló, pero no fue posible actualizar el saldo. Recarga la página."
+        );
+      }
+
+      await loadTransactions();
+    } catch (err) {
+      setLoanCancellationError(
+        err instanceof Error ? err.message : "Ocurrió un error al cancelar el préstamo."
+      );
+    } finally {
+      setCancellingLoanId(null);
+    }
+  }
 
   async function toggleLoanSchedule(loanId: string) {
     if (expandedLoanId === loanId) {
@@ -638,21 +712,25 @@ export default function AccountDetails() {
 
   return (
     <section className={styles.container}>
-      {showLoanForm &&
+      {(showLoanForm || editingLoan) &&
         (account.type === "loan_liability" || account.type === "loan_receivable") && (
           <div className={styles.modalOverlay} role="presentation">
             <div
               className={styles.modalContent}
               role="dialog"
               aria-modal="true"
-              aria-label="Registrar préstamo"
+              aria-label={editingLoan ? "Editar préstamo" : "Registrar préstamo"}
             >
               <LoanForm
                 accountId={account.id}
                 accountName={account.name}
                 accountType={account.type}
                 currency={account.currency}
-                onClose={() => setShowLoanForm(false)}
+                initialLoan={editingLoan ?? undefined}
+                onClose={() => {
+                  setShowLoanForm(false);
+                  setEditingLoan(null);
+                }}
                 onSuccess={() => window.location.reload()}
               />
             </div>
@@ -1002,6 +1080,9 @@ export default function AccountDetails() {
           </div>
 
           {loansError && <p className={styles.error}>{loansError}</p>}
+          {loanCancellationError && (
+            <p className={styles.error} role="alert">{loanCancellationError}</p>
+          )}
           {loadingLoans ? (
             <div className={styles.state}>Cargando préstamos...</div>
           ) : loans.length === 0 ? (
@@ -1052,7 +1133,35 @@ export default function AccountDetails() {
                     </dl>
 
                     <div className={styles.loanCardActions}>
-                      <Button type="button" onClick={() => void toggleLoanSchedule(loan.id)}>
+                      {loan.status === "active" && account.status === "active" && (
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            setShowLoanForm(false);
+                            setEditingLoan(loan);
+                          }}
+                        >
+                          Editar préstamo
+                        </Button>
+                      )}
+                      {loan.status === "active" &&
+                        account.status === "active" &&
+                        loan.origin === "new_disbursement" &&
+                        loan.outstandingPrincipalMinor === loan.principalMinor && (
+                          <Button
+                            type="button"
+                            className={styles.cancelLoanButton}
+                            disabled={cancellingLoanId !== null}
+                            onClick={() => void handleCancelLoan(loan)}
+                          >
+                            {cancellingLoanId === loan.id ? "Cancelando..." : "Cancelar préstamo"}
+                          </Button>
+                        )}
+                      <Button
+                        type="button"
+                        disabled={cancellingLoanId === loan.id}
+                        onClick={() => void toggleLoanSchedule(loan.id)}
+                      >
                         {isExpanded ? "Ocultar cronograma" : "Consultar cronograma"}
                       </Button>
                     </div>
@@ -1384,12 +1493,24 @@ export default function AccountDetails() {
                       </td>
 
                       <td>
-                        <span className={styles.transactionStatus}>
-                          {transaction.status === "confirmed"
-                            ? "Confirmado"
-                            : transaction.status === "pending"
-                              ? "Pendiente"
-                              : "Cancelado"}
+                        <span
+                          className={`${styles.transactionStatus} ${
+                            transaction.reversed
+                              ? styles.transactionStatus_reversed
+                              : transaction.status === "confirmed"
+                                ? styles.transactionStatus_confirmed
+                                : transaction.status === "pending"
+                                  ? styles.transactionStatus_pending
+                                  : styles.transactionStatus_cancelled
+                          }`}
+                        >
+                          {transaction.reversed
+                            ? "Revertido"
+                            : transaction.status === "confirmed"
+                              ? "Confirmado"
+                              : transaction.status === "pending"
+                                ? "Pendiente"
+                                : "Cancelado"}
                         </span>
                       </td>
 

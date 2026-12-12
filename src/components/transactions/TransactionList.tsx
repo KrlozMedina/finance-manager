@@ -68,6 +68,7 @@ interface Transaction {
   amountMinor: number;
   currency: string;
   status: TransactionStatus;
+  reversed?: boolean;
   accountId: PopulatedAccount | null;
   destinationAccountId: PopulatedAccount | null;
   creditCardAccountId?: PopulatedAccount | null;
@@ -685,9 +686,15 @@ export default function TransactionList() {
                 </strong>
 
                 <span
-                  className={`${styles.status} ${styles[transaction.status]}`}
+                  className={`${styles.status} ${
+                    transaction.reversed
+                      ? styles.reversed
+                      : styles[transaction.status]
+                  }`}
                 >
-                  {STATUS_LABELS[transaction.status]}
+                  {transaction.reversed
+                    ? "Revertido"
+                    : STATUS_LABELS[transaction.status]}
                 </span>
 
                 {transaction.status === "pending" && (

@@ -5,6 +5,31 @@ import {
   models,
 } from "mongoose";
 
+/**
+ * Devuelve la fecha calendario correspondiente a una fecha/hora en Colombia.
+ * Las fechas de cuotas y vencimientos se validan por día, no por hora UTC.
+ */
+function getBogotaDateKey(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function isBogotaCalendarDateBefore(left: Date, right: Date): boolean {
+  return getBogotaDateKey(left) < getBogotaDateKey(right);
+}
+
 const loanSchema = new Schema(
   {
     workspaceId: {
@@ -212,7 +237,7 @@ loanSchema.pre("validate", function () {
 
   if (
     this.dueDate &&
-    this.dueDate < this.startDate
+    isBogotaCalendarDateBefore(this.dueDate, this.startDate)
   ) {
     this.invalidate(
       "dueDate",
@@ -222,7 +247,7 @@ loanSchema.pre("validate", function () {
 
   if (
     this.firstPaymentDate &&
-    this.firstPaymentDate < this.startDate
+    isBogotaCalendarDateBefore(this.firstPaymentDate, this.startDate)
   ) {
     this.invalidate(
       "firstPaymentDate",
@@ -233,7 +258,7 @@ loanSchema.pre("validate", function () {
   if (
     this.dueDate &&
     this.firstPaymentDate &&
-    this.dueDate < this.firstPaymentDate
+    isBogotaCalendarDateBefore(this.dueDate, this.firstPaymentDate)
   ) {
     this.invalidate(
       "dueDate",

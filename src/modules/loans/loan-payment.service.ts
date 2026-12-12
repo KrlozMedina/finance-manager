@@ -665,24 +665,24 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
         );
       }
 
-      if (totalPrincipalMinor > 0) {
-        const lockResult = await AccountModel.updateOne(
-          {
-            _id: loan.accountId,
-            workspaceId: workspaceObjectId,
-            status: "active",
-          },
-          { $inc: { loanAssociationVersion: 1 } },
-          { session },
-        );
+      // Serializa todos los pagos con cancelLoan, incluidos los pagos
+      // que solo contienen intereses u otros cargos.
+      const lockResult = await AccountModel.updateOne(
+        {
+          _id: loan.accountId,
+          workspaceId: workspaceObjectId,
+          status: "active",
+        },
+        { $inc: { loanAssociationVersion: 1 } },
+        { session },
+      );
 
-        if (lockResult.modifiedCount !== 1) {
-          throw new LoanPaymentServiceError(
-            "No se pudo bloquear la cuenta del préstamo. Inténtalo nuevamente.",
-            "PAYMENT_CONFLICT",
-            409,
-          );
-        }
+      if (lockResult.modifiedCount !== 1) {
+        throw new LoanPaymentServiceError(
+          "No se pudo bloquear la cuenta del préstamo. Inténtalo nuevamente.",
+          "PAYMENT_CONFLICT",
+          409,
+        );
       }
 
       // --------------------------------------------------------

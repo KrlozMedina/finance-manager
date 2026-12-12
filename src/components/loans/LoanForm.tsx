@@ -30,11 +30,19 @@ interface AccountsResponse {
   data?: AccountOption[];
 }
 
+interface EditableLoan {
+  id: string;
+  name: string;
+  counterparty: string;
+  notes?: string | null;
+}
+
 interface LoanFormProps {
   accountId: string;
   accountName: string;
   accountType: "loan_liability" | "loan_receivable";
   currency: string;
+  initialLoan?: EditableLoan;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -49,11 +57,48 @@ const FREQUENCY_LABELS: Record<PaymentFrequency, string> = {
 };
 
 function getLocalDate(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
+function getBogotaDateTime(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+/** Convierte una hora local de Colombia al instante UTC correspondiente. */
+function toBogotaISOString(value: string): string {
+  return new Date(`${value}:00-05:00`).toISOString();
+}
+
+/** Conserva las fechas de calendario sin introducir un cambio de día en Colombia. */
 function toIsoDate(value: string): string {
   return new Date(`${value}T12:00:00.000Z`).toISOString();
 }
@@ -63,18 +108,20 @@ export default function LoanForm({
   accountName,
   accountType,
   currency,
+  initialLoan,
   onClose,
   onSuccess,
 }: LoanFormProps) {
+  const isEditing = Boolean(initialLoan);
   const loanType: LoanType =
     accountType === "loan_liability" ? "payable" : "receivable";
 
   const [origin, setOrigin] = useState<LoanOrigin>("new_disbursement");
-  const [name, setName] = useState("");
-  const [counterparty, setCounterparty] = useState("");
+  const [name, setName] = useState(initialLoan?.name ?? "");
+  const [counterparty, setCounterparty] = useState(initialLoan?.counterparty ?? "");
   const [principal, setPrincipal] = useState("");
   const [interestRate, setInterestRate] = useState("0");
-  const [startDate, setStartDate] = useState(getLocalDate());
+  const [startDateTime, setStartDateTime] = useState(getBogotaDateTime);
   const [dueDate, setDueDate] = useState("");
   const [amortizationMethod, setAmortizationMethod] =
     useState<AmortizationMethod>("french");
@@ -87,7 +134,7 @@ export default function LoanForm({
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [accountsError, setAccountsError] = useState("");
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(initialLoan?.notes ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -110,7 +157,7 @@ export default function LoanForm({
   );
 
   useEffect(() => {
-    if (origin !== "new_disbursement") return;
+    if (isEditing || origin !== "new_disbursement") return;
 
     const controller = new AbortController();
 
@@ -143,7 +190,7 @@ export default function LoanForm({
 
     void loadAccounts();
     return () => controller.abort();
-  }, [origin]);
+  }, [origin, isEditing]);
 
 
   const principalMinor = useMemo(() => {
@@ -247,84 +294,101 @@ export default function LoanForm({
       if (!counterparty.trim()) {
         throw new Error("Indica la persona o entidad relacionada.");
       }
-      if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0) {
-        throw new Error("El capital debe ser mayor que cero.");
-      }
-      if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(interestRate) ||
-          !Number.isFinite(Number(interestRate)) ||
-          Number(interestRate) >= 1000) {
-        throw new Error("La tasa E.A. no es válida.");
-      }
-      if (!startDate) throw new Error("Selecciona la fecha de inicio.");
 
-      if (origin === "new_disbursement" && !disbursementAccountId) {
-        throw new Error("Selecciona la cuenta donde se registrará el desembolso.");
-      }
+      if (!isEditing) {
+        if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0) {
+          throw new Error("El capital debe ser mayor que cero.");
+        }
+        if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(interestRate) ||
+            !Number.isFinite(Number(interestRate)) ||
+            Number(interestRate) >= 1000) {
+          throw new Error("La tasa E.A. no es válida.");
+        }
+        if (!startDateTime || Number.isNaN(new Date(`${startDateTime}:00-05:00`).getTime())) {
+          throw new Error("Selecciona una fecha y hora de inicio válidas.");
+        }
 
-      if (hasSchedule) {
-        if (!firstPaymentDate) {
-          throw new Error("Selecciona la fecha de la primera cuota.");
+        if (origin === "new_disbursement" && !disbursementAccountId) {
+          throw new Error("Selecciona la cuenta donde se registrará el desembolso.");
         }
-        if (new Date(`${firstPaymentDate}T00:00:00`) < new Date(`${startDate}T00:00:00`)) {
-          throw new Error("La primera cuota no puede ser anterior al inicio del préstamo.");
-        }
-        if (
-          isVariable &&
-          (variablePrincipalMinor.length !== count ||
-            variablePrincipalMinor.some((amount) => !Number.isSafeInteger(amount) || amount <= 0))
-        ) {
-          throw new Error("Debes indicar un abono de capital positivo para cada cuota.");
-        }
-        if (isVariable && variableTotal !== principalMinor) {
-          throw new Error("La suma de los abonos de capital debe coincidir con el capital inicial.");
-        }
-      } else if (installmentCount.trim()) {
-        throw new Error("El número de cuotas debe ser un entero entre 1 y 600.");
-      }
 
-      if (dueDate && hasSchedule && preview.length > 0) {
-        const lastDate = preview[preview.length - 1].dueDate;
-        if (lastDate > new Date(`${dueDate}T23:59:59.999Z`)) {
-          throw new Error("La última cuota supera la fecha de vencimiento.");
+        if (hasSchedule) {
+          if (!firstPaymentDate) {
+            throw new Error("Selecciona la fecha de la primera cuota.");
+          }
+          if (firstPaymentDate < startDateTime.slice(0, 10)) {
+            throw new Error("La primera cuota no puede ser anterior al inicio del préstamo.");
+          }
+          if (
+            isVariable &&
+            (variablePrincipalMinor.length !== count ||
+              variablePrincipalMinor.some((amount) => !Number.isSafeInteger(amount) || amount <= 0))
+          ) {
+            throw new Error("Debes indicar un abono de capital positivo para cada cuota.");
+          }
+          if (isVariable && variableTotal !== principalMinor) {
+            throw new Error("La suma de los abonos de capital debe coincidir con el capital inicial.");
+          }
+        } else if (installmentCount.trim()) {
+          throw new Error("El número de cuotas debe ser un entero entre 1 y 600.");
+        }
+
+        if (dueDate && hasSchedule && preview.length > 0) {
+          const lastDate = preview[preview.length - 1].dueDate;
+          if (lastDate > new Date(`${dueDate}T23:59:59.999Z`)) {
+            throw new Error("La última cuota supera la fecha de vencimiento.");
+          }
         }
       }
 
       setSubmitting(true);
 
-      const payload = {
-        type: loanType,
-        origin,
-        name: name.trim(),
-        counterparty: counterparty.trim(),
-        accountId,
-        ...(origin === "new_disbursement" ? { disbursementAccountId } : {}),
-        principalMinor,
-        currency,
-        interestRate,
-        amortizationMethod,
-        paymentFrequency,
-        ...(hasSchedule
-          ? {
-              installmentCount: count,
-              firstPaymentDate: toIsoDate(firstPaymentDate),
-              ...(isVariable ? { principalPaymentsMinor: variablePrincipalMinor } : {}),
-            }
-          : {}),
-        startDate: toIsoDate(startDate),
-        ...(dueDate ? { dueDate: toIsoDate(dueDate) } : {}),
-        notes: notes.trim() || null,
-      };
+      const payload = isEditing
+        ? {
+            name: name.trim(),
+            counterparty: counterparty.trim(),
+            notes: notes.trim() || null,
+          }
+        : {
+            type: loanType,
+            origin,
+            name: name.trim(),
+            counterparty: counterparty.trim(),
+            accountId,
+            ...(origin === "new_disbursement" ? { disbursementAccountId } : {}),
+            principalMinor,
+            currency,
+            interestRate,
+            amortizationMethod,
+            paymentFrequency,
+            ...(hasSchedule
+              ? {
+                  installmentCount: count,
+                  firstPaymentDate: toIsoDate(firstPaymentDate),
+                  ...(isVariable ? { principalPaymentsMinor: variablePrincipalMinor } : {}),
+                }
+              : {}),
+            startDate: toBogotaISOString(startDateTime),
+            ...(dueDate ? { dueDate: toIsoDate(dueDate) } : {}),
+            notes: notes.trim() || null,
+          };
 
-      const response = await fetch("/api/v1/loans", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const response = await fetch(
+        isEditing ? `/api/v1/loans/${initialLoan!.id}` : "/api/v1/loans",
+        {
+          method: isEditing ? "PATCH" : "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "No fue posible crear el préstamo.");
+        throw new Error(
+          result.message ||
+            (isEditing ? "No fue posible actualizar el préstamo." : "No fue posible crear el préstamo.")
+        );
       }
 
       onSuccess();
@@ -341,8 +405,8 @@ export default function LoanForm({
     <form className={styles.form} onSubmit={handleSubmit}>
       <header className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>Nuevo registro financiero</p>
-          <h2>{loanType === "payable" ? "Registrar préstamo por pagar" : "Registrar préstamo por cobrar"}</h2>
+          <p className={styles.eyebrow}>{isEditing ? "Editar registro financiero" : "Nuevo registro financiero"}</p>
+          <h2>{isEditing ? "Editar préstamo" : loanType === "payable" ? "Registrar préstamo por pagar" : "Registrar préstamo por cobrar"}</h2>
           <p>Cuenta asociada: <strong>{accountName}</strong> · {currency}</p>
         </div>
       </header>
@@ -377,6 +441,8 @@ export default function LoanForm({
             </div>
           </div>
 
+          {!isEditing && (
+          <>
           <div className={styles.field}>
             <label htmlFor="loan-origin">Origen del préstamo</label>
             <select
@@ -419,8 +485,12 @@ export default function LoanForm({
               )}
             </div>
           )}
+          </>
+          )}
         </section>
 
+        {!isEditing && (
+        <>
         <section className={styles.section}>
           <h3>Condiciones financieras</h3>
           <div className={styles.grid}>
@@ -452,12 +522,12 @@ export default function LoanForm({
           </div>
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label htmlFor="loan-start-date">Fecha de inicio</label>
+              <label htmlFor="loan-start-date">Fecha y hora de inicio</label>
               <input
                 id="loan-start-date"
-                type="date"
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
+                type="datetime-local"
+                value={startDateTime}
+                onChange={(event) => setStartDateTime(event.target.value)}
                 required
               />
             </div>
@@ -466,7 +536,7 @@ export default function LoanForm({
               <input
                 id="loan-due-date"
                 type="date"
-                min={startDate || undefined}
+                min={startDateTime.slice(0, 10) || undefined}
                 value={dueDate}
                 onChange={(event) => setDueDate(event.target.value)}
               />
@@ -527,7 +597,7 @@ export default function LoanForm({
               <input
                 id="loan-first-payment"
                 type="date"
-                min={startDate || undefined}
+                min={startDateTime.slice(0, 10) || undefined}
                 value={firstPaymentDate}
                 onChange={(event) => setFirstPaymentDate(event.target.value)}
                 disabled={!installmentCount}
@@ -603,6 +673,9 @@ export default function LoanForm({
           )}
         </section>
 
+        </>
+        )}
+
         <section className={styles.section}>
           <h3>Notas</h3>
           <div className={styles.field}>
@@ -625,8 +698,8 @@ export default function LoanForm({
         <Button type="button" onClick={onClose} disabled={submitting}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={submitting || (origin === "new_disbursement" && (loadingAccounts || eligibleAccounts.length === 0))}>
-          {submitting ? "Guardando..." : "Crear préstamo"}
+        <Button type="submit" disabled={submitting || (!isEditing && origin === "new_disbursement" && (loadingAccounts || eligibleAccounts.length === 0))}>
+          {submitting ? "Guardando..." : isEditing ? "Guardar cambios" : "Crear préstamo"}
         </Button>
       </footer>
     </form>

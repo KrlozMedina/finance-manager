@@ -31,6 +31,18 @@ Finance Manager permite organizar cuentas, registrar ingresos y gastos, controla
 - Soporte para cuentas en distintas monedas y tasas de cambio manuales.
 - Resúmenes financieros y consulta del historial de movimientos.
 
+### Gestión de préstamos
+
+- Registro de préstamos recibidos y préstamos otorgados.
+- Administración de capital, tasas de interés, fechas y condiciones del préstamo.
+- Generación de cronogramas de amortización.
+- Consulta de cuotas, vencimientos y saldos pendientes.
+- Registro de pagos con distribución entre capital, intereses y otros conceptos.
+- Registro de abonos extraordinarios a capital.
+- Actualización de información descriptiva de los préstamos.
+- Cancelación de préstamos elegibles mediante movimientos contables de reversión, conservando el historial original.
+- Integración con cuentas, transacciones y libro mayor para mantener la consistencia de los saldos.
+
 Consulta el [estado del proyecto](docs/ESTADO-DEL-PROYECTO.md) para distinguir las funcionalidades implementadas de las planificadas.
 
 ## Tecnologías
@@ -52,6 +64,7 @@ Consulta el [estado del proyecto](docs/ESTADO-DEL-PROYECTO.md) para distinguir l
 | Gráficas | Recharts |
 | Gestor de paquetes | pnpm 10 |
 | Calidad de código | ESLint y Prettier |
+| Pruebas | Vitest |
 
 ## Requisitos
 
@@ -86,17 +99,19 @@ Abre [http://localhost:3000](http://localhost:3000).
 |---|---|
 | `pnpm dev` | Inicia el servidor de desarrollo. |
 | `pnpm lint` | Ejecuta ESLint. |
+| `pnpm exec vitest run` | Ejecuta las pruebas automatizadas una sola vez. |
 | `pnpm build` | Genera la compilación de producción. |
 | `pnpm start` | Inicia el servidor de producción. |
 
 Antes de enviar cambios, ejecuta:
 
 ```bash
+pnpm exec vitest run
 pnpm lint
 pnpm build
 ```
 
-Ambos comandos deben finalizar correctamente.
+Todos los comandos deben finalizar correctamente.
 
 ## Documentación
 
