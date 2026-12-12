@@ -31,6 +31,17 @@ Finance Manager permite organizar cuentas, registrar ingresos y gastos, controla
 - Soporte para cuentas en distintas monedas y tasas de cambio manuales.
 - Resúmenes financieros y consulta del historial de movimientos.
 
+### Gestión de presupuestos
+
+- Creación de presupuestos mensuales asociados a categorías de ingresos o gastos.
+- Consulta de ejecución presupuestaria por periodo, categoría y moneda.
+- Seguimiento de importes presupuestados, ejecutados, disponibles y excedidos.
+- Edición, archivo y reactivación de presupuestos.
+- Duplicación de presupuestos existentes para reutilizar su configuración en otro periodo.
+- Generación de presupuestos recurrentes para varios meses, con vista previa de periodos y detección de registros existentes antes de confirmar.
+- Prevención de duplicados mediante validaciones de aplicación y restricciones de base de datos.
+- API de presupuestos bajo `/api/v1/budgets` y `/api/v1/budgets/[budgetId]`.
+
 ### Gestión de préstamos
 
 - Registro de préstamos recibidos y préstamos otorgados.
