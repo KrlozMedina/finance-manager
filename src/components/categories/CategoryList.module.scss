@@ -21,7 +21,7 @@
 
 .eyebrow {
   margin: 0 0 var(--space-xs, 0.5rem);
-  color: var(--color-primary-500, #3f6f8a);
+  color: var(--color-primary, #3f6f8a);
   font-size: var(--font-size-caption, 0.8rem);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -30,7 +30,7 @@
 
 .subtitle {
   margin: var(--space-xs, 0.5rem) 0 0;
-  color: var(--color-text-soft, #6b7280);
+  color: var(--color-text-secondary, #6b7280);
 }
 
 .summary {
