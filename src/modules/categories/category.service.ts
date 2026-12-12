@@ -252,6 +252,25 @@ export async function updateCategory({
     );
   }
 
+  const isFinancialObligationsCategory =
+    category.key === "financial_obligations";
+
+  if (isFinancialObligationsCategory) {
+    if (name !== undefined && name.trim() !== "Obligaciones financieras") {
+      throw new CategoryServiceError(
+        "No puedes cambiar el nombre de una categoría predeterminada del sistema.",
+        409,
+      );
+    }
+
+    if (status === "archived") {
+      throw new CategoryServiceError(
+        "No puedes archivar la categoría predeterminada «Obligaciones financieras».",
+        409,
+      );
+    }
+  }
+
   const hasName = name !== undefined;
   const hasIcon = icon !== undefined;
   const hasColor = color !== undefined;

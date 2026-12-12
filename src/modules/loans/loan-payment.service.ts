@@ -49,6 +49,97 @@ const CASH_ACCOUNT_TYPES = [
   "digital_wallet",
 ] as const;
 
+const FINANCIAL_OBLIGATIONS_CATEGORY_KEY = "financial_obligations";
+const FINANCIAL_OBLIGATIONS_CATEGORY_NAME = "Obligaciones financieras";
+
+/**
+ * Obtiene o crea la categoría predeterminada para registrar el importe total
+ * de los pagos de préstamos por pagar. Debe ejecutarse dentro de la sesión
+ * MongoDB del pago para mantener la atomicidad de la operación.
+ */
+async function getFinancialObligationsCategory(args: {
+  workspaceId: Types.ObjectId;
+  userId: Types.ObjectId;
+  session: mongoose.ClientSession;
+}) {
+  const { workspaceId, userId, session } = args;
+
+  let category = await CategoryModel.findOne({
+    workspaceId,
+    key: FINANCIAL_OBLIGATIONS_CATEGORY_KEY,
+  }).session(session);
+
+  if (category) {
+    if (category.type !== "expense" || category.parentId !== null) {
+      throw new LoanPaymentServiceError(
+        "La categoría predeterminada «Obligaciones financieras» tiene una configuración incompatible.",
+        "PAYMENT_CONFLICT",
+        409,
+      );
+    }
+
+    if (category.status !== "active") {
+      throw new LoanPaymentServiceError(
+        "La categoría «Obligaciones financieras» está archivada. Actívala antes de registrar pagos.",
+        "PAYMENT_CONFLICT",
+        409,
+      );
+    }
+
+    return category;
+  }
+
+  // Compatibilidad con una categoría creada manualmente antes de introducir
+  // la clave interna. Solo se reutiliza si es una categoría raíz de gastos.
+  category = await CategoryModel.findOne({
+    workspaceId,
+    type: "expense",
+    parentId: null,
+    name: { $regex: /^Obligaciones financieras$/i },
+  }).session(session);
+
+  if (category) {
+    if (category.status !== "active") {
+      throw new LoanPaymentServiceError(
+        "La categoría «Obligaciones financieras» existente está archivada. Actívala antes de registrar pagos.",
+        "PAYMENT_CONFLICT",
+        409,
+      );
+    }
+
+    if (category.key && category.key !== FINANCIAL_OBLIGATIONS_CATEGORY_KEY) {
+      throw new LoanPaymentServiceError(
+        "Ya existe una categoría «Obligaciones financieras» con una clave incompatible.",
+        "PAYMENT_CONFLICT",
+        409,
+      );
+    }
+
+    category.key = FINANCIAL_OBLIGATIONS_CATEGORY_KEY;
+    await category.save({ session });
+    return category;
+  }
+
+  const [createdCategory] = await CategoryModel.create(
+    [
+      {
+        workspaceId,
+        key: FINANCIAL_OBLIGATIONS_CATEGORY_KEY,
+        name: FINANCIAL_OBLIGATIONS_CATEGORY_NAME,
+        type: "expense",
+        parentId: null,
+        icon: "landmark",
+        color: "#64748b",
+        status: "active",
+        createdBy: userId,
+      },
+    ],
+    { session },
+  );
+
+  return createdCategory;
+}
+
 /**
  * Los pagos manuales solo corresponden a préstamos sin cronograma persistido.
  * La consulta que determina este valor debe ejecutarse dentro de la transacción.
@@ -685,6 +776,17 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
         );
       }
 
+      // La categoría general se utiliza solo para préstamos por pagar.
+      // Se obtiene dentro de la misma transacción que registra el pago.
+      const financialObligationsCategory =
+        loan.type === "payable"
+          ? await getFinancialObligationsCategory({
+              workspaceId: workspaceObjectId,
+              userId: userObjectId,
+              session,
+            })
+          : null;
+
       // --------------------------------------------------------
       // Impedir pagos manuales si existe un cronograma persistido
       // --------------------------------------------------------
@@ -992,6 +1094,7 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
             date: paymentDate,
             amountMinor: totalPaymentMinor,
             currency: loan.currency,
+            categoryId: financialObligationsCategory?._id ?? null,
             accountingEntries,
             status: "confirmed",
             idempotencyKey: idempotencyKey?.trim() || null,

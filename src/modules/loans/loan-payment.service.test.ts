@@ -21,6 +21,8 @@ const recoveryMocks = vi.hoisted(() => ({
   accountFindOne: vi.fn(),
   accountUpdateOne: vi.fn(),
   categoryFind: vi.fn(),
+  categoryFindOne: vi.fn(),
+  categoryCreate: vi.fn(),
   scheduleFindOne: vi.fn(),
   scheduleFind: vi.fn(),
   scheduleUpdateMany: vi.fn(),
@@ -40,7 +42,11 @@ vi.mock("@/modules/transactions/ledger-entry.model", () => ({
 }));
 
 vi.mock("@/modules/categories/category.model", () => ({
-  CategoryModel: { find: recoveryMocks.categoryFind },
+  CategoryModel: {
+    find: recoveryMocks.categoryFind,
+    findOne: recoveryMocks.categoryFindOne,
+    create: recoveryMocks.categoryCreate,
+  },
 }));
 
 vi.mock("./loan.model", () => ({
@@ -661,6 +667,20 @@ describe("registerLoanPayment - recálculo por abono extraordinario", () => {
       select: vi.fn().mockReturnThis(),
       session: vi.fn().mockResolvedValue([]),
     });
+    // getFinancialObligationsCategory consulta primero por key y luego
+    // por nombre antes de crear la categoría predeterminada.
+    recoveryMocks.categoryFindOne.mockReturnValue(makeQuery(null));
+    recoveryMocks.categoryCreate.mockResolvedValue([
+      {
+        _id: new mongoose.Types.ObjectId(),
+        workspaceId: new mongoose.Types.ObjectId(IDS.workspaceId),
+        key: "financial_obligations",
+        name: "Obligaciones financieras",
+        type: "expense",
+        parentId: null,
+        status: "active",
+      },
+    ]);
     recoveryMocks.scheduleFind.mockReturnValue({
       sort: vi.fn().mockReturnThis(),
       session: vi.fn().mockResolvedValue(schedules),
@@ -793,5 +813,185 @@ describe("registerLoanPayment - recálculo por abono extraordinario", () => {
       ),
     ).toBe(6_000);
     expect(future).toHaveLength(2);
+  });
+});
+
+
+describe("registerLoanPayment - categoría Obligaciones financieras", () => {
+  const session = {
+    withTransaction: vi.fn(),
+    endSession: vi.fn().mockResolvedValue(undefined),
+  };
+
+  const makeQuery = <T>(value: T) => ({
+    select: vi.fn().mockReturnThis(),
+    sort: vi.fn().mockReturnThis(),
+    session: vi.fn().mockResolvedValue(value),
+  });
+
+  const makeCategory = (overrides: Record<string, unknown> = {}) => ({
+    _id: new mongoose.Types.ObjectId(),
+    workspaceId: new mongoose.Types.ObjectId(IDS.workspaceId),
+    key: "financial_obligations",
+    name: "Obligaciones financieras",
+    type: "expense",
+    parentId: null,
+    status: "active",
+    save: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  });
+
+  const payableLoan = {
+    _id: new mongoose.Types.ObjectId(IDS.loanId),
+    workspaceId: new mongoose.Types.ObjectId(IDS.workspaceId),
+    accountId: new mongoose.Types.ObjectId("64b000000000000000000008"),
+    type: "payable",
+    name: "Crédito de prueba",
+    currency: "COP",
+    outstandingPrincipalMinor: 10_000,
+    status: "active",
+    save: vi.fn().mockResolvedValue(undefined),
+  };
+
+  const paymentInput: RegisterLoanPaymentInput = {
+    ...IDS,
+    paymentDate: new Date("2027-01-15T12:00:00.000Z"),
+    allocations: [
+      {
+        allocationType: "manual",
+        principalMinor: 1_000,
+        interestMinor: 0,
+        otherChargesMinor: 0,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(connectDB).mockResolvedValue(mongoose);
+    vi.spyOn(mongoose, "startSession").mockResolvedValue(
+      session as unknown as mongoose.ClientSession,
+    );
+    session.withTransaction.mockImplementation(async (callback) => callback());
+    session.endSession.mockResolvedValue(undefined);
+
+    recoveryMocks.loanFindOne.mockReturnValue(makeQuery(payableLoan));
+    recoveryMocks.accountUpdateOne.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+    recoveryMocks.accountFindOne.mockReturnValue(
+      makeQuery({ _id: IDS.paymentAccountId }),
+    );
+    recoveryMocks.scheduleFindOne.mockReturnValue(makeQuery(null));
+    recoveryMocks.categoryFindOne
+      .mockReturnValueOnce(makeQuery(null))
+      .mockReturnValueOnce(makeQuery(null));
+    recoveryMocks.categoryFind.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      session: vi.fn().mockResolvedValue([]),
+    });
+    recoveryMocks.categoryCreate.mockImplementation(async (documents) =>
+      documents.map((document: Record<string, unknown>) => ({
+        ...document,
+        _id: new mongoose.Types.ObjectId(),
+      })),
+    );
+    recoveryMocks.transactionCreate.mockImplementation(async (documents) =>
+      documents.map((document: Record<string, unknown>) => ({
+        ...document,
+        _id: new mongoose.Types.ObjectId(),
+      })),
+    );
+    recoveryMocks.paymentCreate.mockResolvedValue([
+      { _id: new mongoose.Types.ObjectId() },
+    ]);
+    recoveryMocks.ledgerInsertMany.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("crea la categoría predeterminada si no existe", async () => {
+    const result = await registerLoanPayment(paymentInput);
+
+    expect(recoveryMocks.categoryCreate).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          workspaceId: expect.any(mongoose.Types.ObjectId),
+          key: "financial_obligations",
+          name: "Obligaciones financieras",
+          type: "expense",
+          parentId: null,
+          icon: "landmark",
+          color: "#64748b",
+          status: "active",
+          createdBy: expect.any(mongoose.Types.ObjectId),
+        }),
+      ],
+      { session },
+    );
+
+    expect(result.transaction).toMatchObject({
+      type: "loan_repayment",
+      amountMinor: 1_000,
+      categoryId: expect.any(mongoose.Types.ObjectId),
+    });
+  });
+
+  it("reutiliza la categoría predeterminada activa encontrada por su clave", async () => {
+    const category = makeCategory();
+    recoveryMocks.categoryFindOne.mockReset();
+    recoveryMocks.categoryFindOne.mockReturnValueOnce(makeQuery(category));
+
+    await registerLoanPayment(paymentInput);
+
+    expect(recoveryMocks.categoryCreate).not.toHaveBeenCalled();
+    expect(category.save).not.toHaveBeenCalled();
+    expect(recoveryMocks.transactionCreate.mock.calls[0][0][0]).toMatchObject({
+      categoryId: category._id,
+    });
+  });
+
+  it("reutiliza una categoría manual compatible y le asigna la clave interna", async () => {
+    const category = makeCategory({ key: undefined });
+    recoveryMocks.categoryFindOne.mockReset();
+    recoveryMocks.categoryFindOne
+      .mockReturnValueOnce(makeQuery(null))
+      .mockReturnValueOnce(makeQuery(category));
+
+    await registerLoanPayment(paymentInput);
+
+    expect(category.key).toBe("financial_obligations");
+    expect(category.save).toHaveBeenCalledWith({ session });
+    expect(recoveryMocks.categoryCreate).not.toHaveBeenCalled();
+  });
+
+  it("rechaza la categoría predeterminada si está archivada", async () => {
+    const category = makeCategory({ status: "archived" });
+    recoveryMocks.categoryFindOne.mockReset();
+    recoveryMocks.categoryFindOne.mockReturnValueOnce(makeQuery(category));
+
+    await expect(registerLoanPayment(paymentInput)).rejects.toMatchObject({
+      code: "PAYMENT_CONFLICT",
+      statusCode: 409,
+    });
+
+    expect(recoveryMocks.transactionCreate).not.toHaveBeenCalled();
+  });
+
+  it("rechaza la categoría predeterminada si tiene un tipo incompatible", async () => {
+    const category = makeCategory({ type: "income" });
+    recoveryMocks.categoryFindOne.mockReset();
+    recoveryMocks.categoryFindOne.mockReturnValueOnce(makeQuery(category));
+
+    await expect(registerLoanPayment(paymentInput)).rejects.toMatchObject({
+      code: "PAYMENT_CONFLICT",
+      statusCode: 409,
+    });
+
+    expect(recoveryMocks.transactionCreate).not.toHaveBeenCalled();
   });
 });

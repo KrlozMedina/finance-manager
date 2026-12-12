@@ -354,10 +354,27 @@ transactionSchema.pre("validate", function () {
   }
 
   if (isLoanPayment) {
-    if (this.categoryId || this.splits.length > 0) {
+    if (this.splits.length > 0) {
+      this.invalidate(
+        "splits",
+        "Los pagos de préstamos no admiten divisiones por categoría."
+      );
+    }
+
+    // Los préstamos por pagar clasifican la cuota completa en una categoría
+    // general. Los préstamos por cobrar conservan accountingEntries como
+    // clasificación de los ingresos por intereses y otros cargos.
+    if (this.type === "loan_repayment" && !this.categoryId) {
       this.invalidate(
         "categoryId",
-        "Los pagos de préstamos utilizan accountingEntries para su clasificación."
+        "Los pagos de préstamos por pagar requieren una categoría general."
+      );
+    }
+
+    if (this.type === "debt_payment" && this.categoryId) {
+      this.invalidate(
+        "categoryId",
+        "Los cobros de préstamos utilizan accountingEntries para su clasificación."
       );
     }
 
