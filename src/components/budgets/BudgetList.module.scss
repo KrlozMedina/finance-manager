@@ -13,6 +13,11 @@
   justify-content: space-between;
   gap: var(--space-md, 1rem);
 
+  // Evita que el botón fuerce el ancho del encabezado.
+  > button {
+    flex-shrink: 0;
+  }
+
   h1 {
     margin: 0;
     font-size: var(--font-size-heading-lg, 2.4rem);
@@ -377,6 +382,20 @@
 }
 
 @media (max-width: 640px) {
+  .header {
+    align-items: stretch;
+    flex-direction: column;
+
+    > div {
+      width: 100%;
+      min-width: 0;
+    }
+
+    > button {
+      width: 100%;
+    }
+  }
+
   .toolbar {
     align-items: stretch;
     flex-direction: column;

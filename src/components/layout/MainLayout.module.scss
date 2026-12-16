@@ -225,6 +225,10 @@
   gap: var(--spacing-3);
 }
 
+.headerLeft {
+  min-width: 0;
+}
+
 .headerActions {
   min-width: 0;
 }
@@ -286,8 +290,6 @@
     height: 32px;
     margin-left: 0;
   }
-
-  // Conserva aquí el resto de tus reglas actuales.
 }
 
 @media (max-width: 768px) {
@@ -373,7 +375,19 @@
 
 @media (max-width: 480px) {
   .header {
+    flex-wrap: wrap;
     gap: var(--spacing-2);
+  }
+
+  .headerLeft {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .headerActions {
+    flex: 1 1 180px;
+    justify-content: flex-end;
+    min-width: 0;
   }
 
   .headerEyebrow {

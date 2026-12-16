@@ -29,6 +29,7 @@ export interface SelectProps {
   options: SelectOption[];
   placeholder?: string;
   fullWidth?: boolean;
+  compact?: boolean;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -39,11 +40,13 @@ export default function Select({
   id,
   name,
   label,
+  ariaLabel,
   helperText,
   error,
   options,
   placeholder = "Selecciona una opción",
   fullWidth = true,
+  compact = false,
   value,
   onChange,
   disabled = false,
@@ -57,6 +60,7 @@ export default function Select({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listboxRef = useRef<HTMLUListElement>(null);
+
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [listboxStyle, setListboxStyle] = useState<CSSProperties>({});
@@ -72,12 +76,24 @@ export default function Select({
       const viewportHeight = window.innerHeight;
       const gap = 6;
       const edgePadding = 8;
-      const spaceBelow = viewportHeight - rect.bottom - gap - edgePadding;
+
+      const spaceBelow =
+        viewportHeight - rect.bottom - gap - edgePadding;
+
       const spaceAbove = rect.top - gap - edgePadding;
+
       const shouldOpenUp =
-        spaceBelow < Math.min(220, spaceAbove) && spaceAbove > spaceBelow;
-      const availableSpace = shouldOpenUp ? spaceAbove : spaceBelow;
-      const maxHeight = Math.max(96, Math.min(260, availableSpace));
+        spaceBelow < Math.min(220, spaceAbove) &&
+        spaceAbove > spaceBelow;
+
+      const availableSpace = shouldOpenUp
+        ? spaceAbove
+        : spaceBelow;
+
+      const maxHeight = Math.max(
+        96,
+        Math.min(260, availableSpace),
+      );
 
       setListboxStyle({
         position: "fixed",
@@ -106,6 +122,7 @@ export default function Select({
 
     function handleOutsideClick(event: PointerEvent) {
       const target = event.target as Node;
+
       if (
         !containerRef.current?.contains(target) &&
         !listboxRef.current?.contains(target)
@@ -115,10 +132,16 @@ export default function Select({
     }
 
     document.addEventListener("pointerdown", handleOutsideClick);
-    return () => document.removeEventListener("pointerdown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+    };
   }, [open]);
 
-  const selectedOption = options.find((option) => option.value === value);
+  const selectedOption = options.find(
+    (option) => option.value === value,
+  );
+
   const enabledOptions = options
     .map((option, index) => ({ option, index }))
     .filter(({ option }) => !option.disabled);
@@ -143,13 +166,20 @@ export default function Select({
 
       if (!open) {
         setOpen(true);
+
         const currentIndex = options.findIndex(
           (option) => option.value === value,
         );
-        setActiveIndex(currentIndex >= 0 ? currentIndex : enabledOptions[0]?.index ?? -1);
+
+        setActiveIndex(
+          currentIndex >= 0
+            ? currentIndex
+            : enabledOptions[0]?.index ?? -1,
+        );
       } else if (activeIndex >= 0) {
         selectOption(options[activeIndex]);
       }
+
       return;
     }
 
@@ -158,10 +188,17 @@ export default function Select({
 
       if (!open) {
         setOpen(true);
+
         const currentIndex = options.findIndex(
           (option) => option.value === value,
         );
-        setActiveIndex(currentIndex >= 0 ? currentIndex : enabledOptions[0]?.index ?? -1);
+
+        setActiveIndex(
+          currentIndex >= 0
+            ? currentIndex
+            : enabledOptions[0]?.index ?? -1,
+        );
+
         return;
       }
 
@@ -171,16 +208,23 @@ export default function Select({
 
       const nextPosition =
         event.key === "ArrowDown"
-          ? Math.min(currentPosition + 1, enabledOptions.length - 1)
+          ? Math.min(
+              currentPosition + 1,
+              enabledOptions.length - 1,
+            )
           : Math.max(currentPosition - 1, 0);
 
-      setActiveIndex(enabledOptions[nextPosition]?.index ?? -1);
+      setActiveIndex(
+        enabledOptions[nextPosition]?.index ?? -1,
+      );
+
       return;
     }
 
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       setOpen(true);
+
       setActiveIndex(
         event.key === "Home"
           ? enabledOptions[0]?.index ?? -1
@@ -199,9 +243,14 @@ export default function Select({
   return (
     <div className={containerClasses} ref={containerRef}>
       {label && (
-        <label className={styles.label} id={`${selectId}-label`}>
+        <label
+          className={styles.label}
+          id={`${selectId}-label`}
+        >
           {label}
-          {required && <span className={styles.required}> *</span>}
+          {required && (
+            <span className={styles.required}> *</span>
+          )}
         </label>
       )}
 
@@ -211,33 +260,52 @@ export default function Select({
         ref={triggerRef}
         id={selectId}
         type="button"
-        className={`${styles.trigger} ${error ? styles.invalid : ""}`}
+        className={[
+          styles.trigger,
+          compact ? styles.compact : "",
+          error ? styles.invalid : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         disabled={disabled}
+        aria-label={label ? undefined : ariaLabel}
         aria-haspopup="listbox"
         aria-controls={listId}
         aria-expanded={open}
         aria-labelledby={label ? `${selectId}-label` : undefined}
-        aria-describedby={error || helperText ? messageId : undefined}
+        aria-describedby={
+          error || helperText ? messageId : undefined
+        }
         onClick={() => {
           if (!open) {
             const currentIndex = options.findIndex(
               (option) => option.value === value,
             );
-            setActiveIndex(currentIndex >= 0 ? currentIndex : enabledOptions[0]?.index ?? -1);
+
+            setActiveIndex(
+              currentIndex >= 0
+                ? currentIndex
+                : enabledOptions[0]?.index ?? -1,
+            );
           }
+
           setOpen((current) => !current);
         }}
         onKeyDown={handleKeyDown}
       >
-        <span className={!selectedOption ? styles.placeholder : ""}>
+        <span
+          className={!selectedOption ? styles.placeholder : ""}
+        >
           {selectedOption?.label ?? placeholder}
         </span>
+
         <span className={styles.chevron} aria-hidden="true">
           ▾
         </span>
       </button>
 
-      {open && !disabled &&
+      {open &&
+        !disabled &&
         createPortal(
           <ul
             ref={listboxRef}
@@ -245,7 +313,9 @@ export default function Select({
             className={styles.listbox}
             style={listboxStyle}
             role="listbox"
-            aria-labelledby={label ? `${selectId}-label` : undefined}
+            aria-labelledby={
+              label ? `${selectId}-label` : undefined
+            }
           >
             {options.map((option, index) => (
               <li
@@ -259,7 +329,9 @@ export default function Select({
                   option.value === value ? styles.selected : "",
                   activeIndex === index ? styles.active : "",
                   option.disabled ? styles.optionDisabled : "",
-                ].filter(Boolean).join(" ")}
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => selectOption(option)}
               >
@@ -273,7 +345,9 @@ export default function Select({
       {(error || helperText) && (
         <span
           id={messageId}
-          className={error ? styles.errorMessage : styles.helperText}
+          className={
+            error ? styles.errorMessage : styles.helperText
+          }
           role={error ? "alert" : undefined}
         >
           {error || helperText}

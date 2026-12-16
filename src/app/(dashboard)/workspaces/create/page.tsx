@@ -10,6 +10,7 @@ import { useWorkspace } from "@/contexts/WorkspaceProvider";
 import styles from "./create-workspace.module.scss";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
+import CurrencySelect from "@/components/common/CurrencySelect/CurrencySelect";
 
 export default function CreateWorkspacePage() {
   const router = useRouter();
@@ -118,20 +119,20 @@ export default function CreateWorkspacePage() {
         </div>
 
         <div className={styles.createWorkspace__field}>
-          <Input
-            label="Moneda principal"
-            name="currency"
-            placeholder="COP"
+          <label htmlFor="workspace-currency">
+            Moneda principal
+          </label>
+
+          <CurrencySelect
+            id="workspace-currency"
             value={currency}
-            onChange={(event) =>
-              setCurrency(event.target.value.toUpperCase())
-            }
-            required
-            maxLength={3}
+            onChange={setCurrency}
+            disabled={isSubmitting}
+            placeholder="Buscar moneda..."
           />
 
           <span className={styles.createWorkspace__hint}>
-            Código ISO 4217 de tres letras. Ejemplo: COP, USD o EUR.
+            Selecciona la moneda principal de este workspace.
           </span>
         </div>
 
