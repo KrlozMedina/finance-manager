@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta.7](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.6...finance-manager-v0.3.0-beta.7) (2026-12-16)
+
+
+### Bug Fixes
+
+* **release:** separate development and production manifests ([e403a8c](https://github.com/KrlozMedina/finance-manager/commit/e403a8ce287e90a2700d758cc607a3f4991b614a))
+
 ## [0.3.0-beta.6](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.5...finance-manager-v0.3.0-beta.6) (2026-12-16)
 
 
