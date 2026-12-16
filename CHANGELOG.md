@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.0-beta.4](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.3...finance-manager-v0.3.0-beta.4) (2026-12-16)
+
+
+### Features
+
+* **api:** improve loan and payment endpoints ([20fd9d5](https://github.com/KrlozMedina/finance-manager/commit/20fd9d58f24246eb8cfcae3668976fc65cef14d0))
+* **budgets:** add recurring budget generation ([7c3cd4b](https://github.com/KrlozMedina/finance-manager/commit/7c3cd4bf0eb431650744ef0549218f0b9f56ddbf))
+* **budgets:** implement budget management ([3c94910](https://github.com/KrlozMedina/finance-manager/commit/3c9491000396b7eeeaf1b8973655bb00f7f4f4da))
+* **budgets:** improve budget management ([4584a03](https://github.com/KrlozMedina/finance-manager/commit/4584a033fc964fb9e4ca29477f3b4d7bf7548084))
+* **loans:** categorize repayments as financial obligations ([b59b8f0](https://github.com/KrlozMedina/finance-manager/commit/b59b8f08506747795886a369ca7162ebce2c11c6))
+* **loans:** completar gestión de préstamos ([7c443df](https://github.com/KrlozMedina/finance-manager/commit/7c443dfb569da34d57c118c0bd6d63a49fe31e56))
+* **loans:** support additional charges and budget synchronization ([493cd15](https://github.com/KrlozMedina/finance-manager/commit/493cd15bd4f635b587e82c1954d258c8648c51b6))
+* **transactions:** implement financial transaction reversal ([4818b47](https://github.com/KrlozMedina/finance-manager/commit/4818b47e0c28631f97e98502ec1a32d4c70898ac))
+* **ui:** improve loan and payment forms ([d2a5c53](https://github.com/KrlozMedina/finance-manager/commit/d2a5c5312c676a0f4f734481e5e6ff5308a1af81))
+
+
+### Bug Fixes
+
+* **transactions:** normalize dates to Bogota timezone ([6c0ea86](https://github.com/KrlozMedina/finance-manager/commit/6c0ea86906e9bc64f43fd830b983936bd734de29))
+* **ui:** align component styles with theme tokens ([7b3b85b](https://github.com/KrlozMedina/finance-manager/commit/7b3b85b2f69e57a660e908f884fed3699818b181))
+
 ## [0.3.0-beta.3](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.2...finance-manager-v0.3.0-beta.3) (2026-12-12)
 
 
