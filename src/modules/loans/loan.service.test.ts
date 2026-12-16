@@ -9,7 +9,12 @@ vi.mock("@/modules/transactions/transaction.model", () => ({
 vi.mock("@/modules/transactions/ledger-entry.model", () => ({
   LedgerEntryModel: { find: vi.fn(), findOne: vi.fn(), create: vi.fn() },
 }));
-vi.mock("./loan.model", () => ({ LoanModel: { findOneAndUpdate: vi.fn(), findOne: vi.fn() } }));
+vi.mock("./loan.model", () => ({
+  LoanModel: {
+    findOneAndUpdate: vi.fn(),
+    findOne: vi.fn(),
+  },
+}));
 vi.mock("./loan-schedule.model", () => ({ default: { findOne: vi.fn(), updateMany: vi.fn() } }));
 vi.mock("./loan-payment.model", () => ({ default: { findOne: vi.fn() } }));
 vi.mock("./loan-amortization.service", () => ({
@@ -96,53 +101,78 @@ describe("assertExistingLoanBalanceMatches", () => {
   });
 });
 
-
 describe("updateLoan", () => {
   const validIds = {
     workspaceId: "507f1f77bcf86cd799439011",
     loanId: "507f1f77bcf86cd799439012",
   };
 
-  it("actualiza únicamente los campos descriptivos permitidos", async () => {
-    const updatedLoan = { _id: validIds.loanId, name: "Crédito actualizado" };
-    vi.mocked(LoanModel.findOneAndUpdate).mockResolvedValueOnce(updatedLoan as never);
+  const setupUpdateLoan = (loan: Record<string, unknown> | null) => {
+    const session = {
+      withTransaction: vi.fn(async (callback: () => Promise<unknown>) =>
+        callback(),
+      ),
+      endSession: vi.fn().mockResolvedValue(undefined),
+    };
 
-    await expect(
-      updateLoan({
-        ...validIds,
-        name: "  Crédito actualizado  ",
-        counterparty: "  Banco Ejemplo  ",
-        notes: "  Nota  ",
-      }),
-    ).resolves.toBe(updatedLoan);
+    const loanDocument = loan
+      ? {
+          ...loan,
+          set: vi.fn(function (this: Record<string, unknown>, updates) {
+            Object.assign(this, updates);
+          }),
+          save: vi.fn().mockResolvedValue(undefined),
+        }
+      : null;
 
-    expect(LoanModel.findOneAndUpdate).toHaveBeenCalledWith(
-      {
-        _id: expect.anything(),
-        workspaceId: expect.anything(),
-        status: "active",
-      },
-      {
-        $set: {
-          name: "Crédito actualizado",
-          counterparty: "Banco Ejemplo",
-          notes: "Nota",
-        },
-      },
-      { new: true, runValidators: true },
+    vi.spyOn(mongoose, "startSession").mockResolvedValue(session as never);
+
+    vi.mocked(LoanModel.findOne).mockReturnValue(
+      sessionQuery(loanDocument) as never,
     );
+
+    return { session, loanDocument };
+  };
+
+  it("actualiza únicamente los campos descriptivos permitidos", async () => {
+    const { loanDocument, session } = setupUpdateLoan({
+      _id: validIds.loanId,
+      name: "Crédito original",
+    });
+
+    await updateLoan({
+      ...validIds,
+      name: "  Crédito actualizado  ",
+      counterparty: "  Banco Ejemplo  ",
+      notes: "  Nota  ",
+    });
+
+    expect(LoanModel.findOne).toHaveBeenCalledWith({
+      _id: expect.anything(),
+      workspaceId: expect.anything(),
+      status: "active",
+    });
+
+    expect(loanDocument!.set).toHaveBeenCalledWith({
+      name: "Crédito actualizado",
+      counterparty: "Banco Ejemplo",
+      notes: "Nota",
+    });
+
+    expect(loanDocument!.save).toHaveBeenCalledWith({ session });
+    expect(session.endSession).toHaveBeenCalled();
   });
 
   it("permite limpiar las notas", async () => {
-    vi.mocked(LoanModel.findOneAndUpdate).mockResolvedValueOnce({ _id: validIds.loanId } as never);
+    const { loanDocument } = setupUpdateLoan({
+      _id: validIds.loanId,
+    });
 
     await updateLoan({ ...validIds, notes: "   " });
 
-    expect(LoanModel.findOneAndUpdate).toHaveBeenCalledWith(
-      expect.anything(),
-      { $set: { notes: null } },
-      expect.anything(),
-    );
+    expect(loanDocument!.set).toHaveBeenCalledWith({
+      notes: null,
+    });
   });
 
   it("rechaza una solicitud sin campos editables", async () => {
@@ -150,22 +180,27 @@ describe("updateLoan", () => {
   });
 
   it("rechaza un nombre fuera de los límites del modelo", async () => {
-    await expect(updateLoan({ ...validIds, name: "A" })).rejects.toThrow("entre 2 y 120");
+    await expect(
+      updateLoan({ ...validIds, name: "A" }),
+    ).rejects.toThrow("entre 2 y 120");
   });
 
   it("rechaza notas que superan el máximo permitido", async () => {
-    await expect(updateLoan({ ...validIds, notes: "x".repeat(1001) })).rejects.toThrow("1000 caracteres");
+    await expect(
+      updateLoan({ ...validIds, notes: "x".repeat(1001) }),
+    ).rejects.toThrow("1000 caracteres");
   });
 
   it("devuelve 404 si no existe un préstamo activo en el workspace", async () => {
-    vi.mocked(LoanModel.findOneAndUpdate).mockResolvedValueOnce(null);
+    setupUpdateLoan(null);
 
-    await expect(updateLoan({ ...validIds, name: "Nombre válido" })).rejects.toMatchObject({
+    await expect(
+      updateLoan({ ...validIds, name: "Nombre válido" }),
+    ).rejects.toMatchObject({
       statusCode: 404,
     });
   });
 });
-
 
 const validCancelIds = {
   workspaceId: "507f1f77bcf86cd799439011",
