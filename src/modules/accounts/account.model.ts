@@ -1,10 +1,4 @@
-
-import {
-  InferSchemaType,
-  Schema,
-  model,
-  models,
-} from "mongoose";
+import { InferSchemaType, Schema, model, models } from "mongoose";
 
 const accountDetailsSchema = new Schema(
   {
@@ -16,7 +10,7 @@ const accountDetailsSchema = new Schema(
 
     creditLimitMinor: {
       type: Number,
-      min: 0,
+      min: 1,
       default: null,
       validate: {
         validator: (value: number | null) =>
@@ -51,7 +45,7 @@ const accountDetailsSchema = new Schema(
   },
   {
     _id: false,
-  }
+  },
 );
 
 const accountSchema = new Schema(
@@ -99,14 +93,26 @@ const accountSchema = new Schema(
       default: "COP",
     },
 
+    // Versión de bloqueo para serializar asociaciones de préstamos existentes.
+    // No representa un saldo ni interviene en el cálculo contable.
+    loanAssociationVersion: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: (value: number) => Number.isSafeInteger(value),
+        message: "La versión de asociación debe ser un entero seguro.",
+      },
+    },
+
     initialBalanceMinor: {
       type: Number,
       required: true,
       default: 0,
       min: 0,
       validate: {
-        validator: (value: number) =>
-          Number.isSafeInteger(value),
+        validator: (value: number) => Number.isSafeInteger(value),
         message: "El saldo inicial debe ser un entero seguro.",
       },
     },
@@ -146,8 +152,42 @@ const accountSchema = new Schema(
     timestamps: true,
     versionKey: false,
     collection: "accounts",
-  }
+  },
 );
+
+accountSchema.pre("validate", function () {
+  const creditFields = [
+    "last4",
+    "creditLimitMinor",
+    "cutoffDay",
+    "paymentDay",
+  ] as const;
+
+  if (this.type !== "credit_card") {
+    const hasCreditDetails = creditFields.some(
+      (field) => this.details?.[field] != null,
+    );
+
+    if (hasCreditDetails) {
+      this.invalidate(
+        "details",
+        "Los datos de crédito solo aplican a tarjetas de crédito.",
+      );
+    }
+
+    return;
+  }
+
+  if (
+    !Number.isSafeInteger(this.details?.creditLimitMinor) ||
+    this.details.creditLimitMinor! <= 0
+  ) {
+    this.invalidate(
+      "details.creditLimitMinor",
+      "La tarjeta debe tener un límite de crédito mayor que cero.",
+    );
+  }
+});
 
 // Consultar cuentas activas o archivadas.
 accountSchema.index({
@@ -169,5 +209,4 @@ accountSchema.index({
 
 export type Account = InferSchemaType<typeof accountSchema>;
 
-export const AccountModel =
-  models.Account ?? model("Account", accountSchema);
+export const AccountModel = models.Account ?? model("Account", accountSchema);

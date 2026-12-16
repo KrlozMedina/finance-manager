@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import styles from "./invitation-acceptance.module.scss";
+import Button from "@/components/ui/Button";
 
 interface InvitationPreview {
   workspaceId: string;
@@ -354,21 +355,21 @@ export default function InvitationAcceptanceClient({
           </p>
 
           <div className={styles.actions}>
-            <button
+            <Button
               type="button"
               className={styles.primaryButton}
               onClick={handleRetry}
             >
               Reintentar
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
               className={styles.secondaryButton}
               onClick={goToDashboard}
             >
               Ir al dashboard
-            </button>
+            </Button>
           </div>
         </section>
       </main>
@@ -411,13 +412,13 @@ export default function InvitationAcceptanceClient({
           </p>
 
           <div className={styles.actions}>
-            <button
+            <Button
               type="button"
               className={styles.primaryButton}
               onClick={goToDashboard}
             >
               Ir al dashboard
-            </button>
+            </Button>
           </div>
         </section>
       </main>
@@ -483,13 +484,13 @@ export default function InvitationAcceptanceClient({
           </p>
 
           <div className={styles.actions}>
-            <button
+            <Button
               type="button"
               className={styles.primaryButton}
               onClick={goToDashboard}
             >
               Ir al dashboard
-            </button>
+            </Button>
           </div>
         </section>
       </main>
@@ -587,7 +588,7 @@ export default function InvitationAcceptanceClient({
         )}
 
         <div className={styles.actions}>
-          <button
+          <Button
             type="button"
             className={styles.primaryButton}
             onClick={handleAccept}
@@ -596,16 +597,16 @@ export default function InvitationAcceptanceClient({
             {status === "submitting"
               ? "Procesando..."
               : "Aceptar invitación"}
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
             className={styles.secondaryButton}
             onClick={handleDecline}
             disabled={status === "submitting"}
           >
             Rechazar
-          </button>
+          </Button>
         </div>
 
         <footer className={styles.footer}>

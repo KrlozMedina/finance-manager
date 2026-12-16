@@ -20,12 +20,11 @@ const budgetSchema = new Schema(
       required: true,
     },
 
-    name: {
+    // Formato YYYY-MM.
+    period: {
       type: String,
       required: true,
-      trim: true,
-      minlength: 2,
-      maxlength: 100,
+      match: /^\d{4}-(0[1-9]|1[0-2])$/,
     },
 
     amountMinor: {
@@ -35,7 +34,7 @@ const budgetSchema = new Schema(
       validate: {
         validator: (value: number) =>
           Number.isSafeInteger(value),
-        message: "Budget amount must be a safe integer",
+        message: "El límite del presupuesto debe ser un entero seguro.",
       },
     },
 
@@ -44,40 +43,24 @@ const budgetSchema = new Schema(
       required: true,
       uppercase: true,
       match: /^[A-Z]{3}$/,
-      default: "COP",
     },
 
-    period: {
+    // Zona horaria del workspace al crear el presupuesto.
+    timezone: {
       type: String,
-      enum: ["monthly", "yearly"],
       required: true,
-      default: "monthly",
-    },
-
-    startDate: {
-      type: Date,
-      required: true,
-    },
-
-    endDate: {
-      type: Date,
-      default: null,
-    },
-
-    alertThresholds: {
-      type: [
-        {
-          type: Number,
-          min: 1,
-          max: 100,
-        },
-      ],
-      default: [80, 100],
       validate: {
-        validator: (values: number[]) =>
-          values.every(Number.isInteger) &&
-          new Set(values).size === values.length,
-        message: "Alert thresholds must be unique integers",
+        validator: (value: string) => {
+          try {
+            new Intl.DateTimeFormat("en-US", {
+              timeZone: value,
+            });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        message: "La zona horaria del presupuesto no es válida.",
       },
     },
 
@@ -86,6 +69,13 @@ const budgetSchema = new Schema(
       enum: ["active", "archived"],
       required: true,
       default: "active",
+    },
+
+    source: {
+      type: String,
+      enum: ["manual", "loan_schedule"],
+      required: true,
+      default: "manual",
     },
 
     createdBy: {
@@ -98,25 +88,37 @@ const budgetSchema = new Schema(
     timestamps: true,
     versionKey: false,
     collection: "budgets",
-  },
+  }
 );
 
+// Un presupuesto por categoría, periodo y moneda.
+budgetSchema.index(
+  {
+    workspaceId: 1,
+    categoryId: 1,
+    period: 1,
+    currency: 1,
+  },
+  {
+    unique: true,
+  }
+);
+
+// Consultar presupuestos de un workspace por periodo.
+budgetSchema.index({
+  workspaceId: 1,
+  period: 1,
+  status: 1,
+});
+
+// Consultar presupuestos asociados a una categoría.
 budgetSchema.index({
   workspaceId: 1,
   categoryId: 1,
   status: 1,
 });
 
-budgetSchema.index({
-  workspaceId: 1,
-  startDate: 1,
-  endDate: 1,
-});
-
-export type Budget = InferSchemaType<
-  typeof budgetSchema
->;
+export type Budget = InferSchemaType<typeof budgetSchema>;
 
 export const BudgetModel =
-  models.Budget ??
-  model("Budget", budgetSchema);
+  models.Budget ?? model("Budget", budgetSchema);

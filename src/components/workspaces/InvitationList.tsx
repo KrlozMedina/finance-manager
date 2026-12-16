@@ -8,6 +8,7 @@ import EmptyState from "@/components/shared/EmptyState";
 import ErrorState from "@/components/shared/ErrorState";
 import ConfirmDialog from "@/components/ui/ConfirmDialog/ConfirmDialog";
 import styles from "./InvitationList.module.scss";
+import Button from "@/components/ui/Button";
 
 interface Invitation {
   _id: string;
@@ -336,7 +337,7 @@ export default function InvitationList({
                       onFocus={(event) => event.currentTarget.select()}
                     />
 
-                    <button
+                    <Button
                       type="button"
                       className={styles.copyButton}
                       onClick={() => void handleCopyLink(invitation._id)}
@@ -344,7 +345,7 @@ export default function InvitationList({
                       {copiedInvitationId === invitation._id
                         ? "Copiado"
                         : "Copiar enlace"}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -354,7 +355,7 @@ export default function InvitationList({
 
                 {canManageInvitations && (
                   <>
-                    <button
+                    <Button
                       type="button"
                       className={styles.regenerateButton}
                       onClick={() =>
@@ -362,15 +363,15 @@ export default function InvitationList({
                       }
                     >
                       Generar nuevo enlace
-                    </button>
+                    </Button>
 
-                    <button
+                    <Button
                       type="button"
                       className={styles.revokeButton}
                       onClick={() => setSelectedInvitation(invitation)}
                     >
                       Revocar
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>

@@ -61,6 +61,12 @@ const DEFAULT_CATEGORIES: Record<CategoryType, DefaultCategory[]> = {
         { key: "income-refunds", name: "Reembolsos", icon: "undo-2", color: "#64748B" },
       ],
     },
+    {
+      key: "loans_receivable",
+      name: "Préstamos por cobrar",
+      icon: "hand-coins",
+      color: "#0D9488",
+    },
   ],
   expense: [
     {
@@ -155,8 +161,115 @@ const DEFAULT_CATEGORIES: Record<CategoryType, DefaultCategory[]> = {
         { key: "expense-unexpected", name: "Gastos imprevistos", icon: "alert-circle", color: "#64748B" },
       ],
     },
+
+
   ],
 };
+
+const RESERVED_LOAN_CATEGORIES = {
+  financial_obligations: {
+    key: "financial_obligations",
+    name: "Obligaciones financieras",
+    type: "expense" as const,
+    icon: "landmark",
+    color: "#64748b",
+  },
+  loans_receivable: {
+    key: "loans_receivable",
+    name: "Préstamos por cobrar",
+    type: "income" as const,
+    icon: "hand-coins",
+    color: "#0D9488",
+  },
+} as const;
+
+type ReservedLoanCategoryKey = keyof typeof RESERVED_LOAN_CATEGORIES;
+
+/**
+ * Garantiza una categoría raíz reservada para la gestión de préstamos.
+ * Reutiliza categorías manuales compatibles para evitar duplicados.
+ * No sobrescribe el icono ni el color de categorías ya existentes.
+ */
+async function ensureReservedLoanCategory(
+  categoryKey: ReservedLoanCategoryKey,
+  { workspaceId, userId, session }: CreateDefaultCategoriesParams,
+) {
+  const categoryData = RESERVED_LOAN_CATEGORIES[categoryKey];
+
+  let category = await CategoryModel.findOne({
+    workspaceId,
+    key: categoryData.key,
+  }).session(session);
+
+  if (category) {
+    if (
+      category.type !== categoryData.type ||
+      category.parentId !== null
+    ) {
+      throw new Error(
+        `La categoría «${categoryData.name}» tiene una configuración incompatible.`,
+      );
+    }
+
+    if (category.status !== "active") {
+      throw new Error(`La categoría «${categoryData.name}» está archivada.`);
+    }
+
+    return category;
+  }
+
+  category = await CategoryModel.findOne({
+    workspaceId,
+    type: categoryData.type,
+    parentId: null,
+    name: new RegExp(`^${categoryData.name}$`, "i"),
+  }).session(session);
+
+  if (category) {
+    if (category.status !== "active") {
+      throw new Error(
+        `La categoría «${categoryData.name}» existente está archivada.`,
+      );
+    }
+
+    if (category.key && category.key !== categoryData.key) {
+      throw new Error(
+        `La categoría «${categoryData.name}» tiene una clave incompatible.`,
+      );
+    }
+
+    category.key = categoryData.key;
+    await category.save({ session });
+    return category;
+  }
+
+  const [createdCategory] = await CategoryModel.create(
+    [
+      {
+        workspaceId,
+        ...categoryData,
+        parentId: null,
+        status: "active",
+        createdBy: userId,
+      },
+    ],
+    { session },
+  );
+
+  return createdCategory;
+}
+
+export async function ensureFinancialObligationsCategory(
+  params: CreateDefaultCategoriesParams,
+) {
+  return ensureReservedLoanCategory("financial_obligations", params);
+}
+
+export async function ensureLoansReceivableCategory(
+  params: CreateDefaultCategoriesParams,
+) {
+  return ensureReservedLoanCategory("loans_receivable", params);
+}
 
 export async function createDefaultCategories({
   workspaceId,
@@ -167,10 +280,24 @@ export async function createDefaultCategories({
     const parents = DEFAULT_CATEGORIES[type];
 
     for (const parent of parents) {
-      const [createdParent] = await CategoryModel.create(
-        [
-          {
+      // Las categorías reservadas se procesan con validación específica.
+      if (
+        parent.key === "financial_obligations" ||
+        parent.key === "loans_receivable"
+      ) {
+        continue;
+      }
+
+      // Crear o recuperar la categoría principal.
+      const createdParent = await CategoryModel.findOneAndUpdate(
+        {
+          workspaceId,
+          key: parent.key,
+        },
+        {
+          $setOnInsert: {
             workspaceId,
+            key: parent.key,
             name: parent.name,
             type,
             parentId: null,
@@ -178,29 +305,70 @@ export async function createDefaultCategories({
             color: parent.color,
             createdBy: userId,
           },
-        ],
-        { session }
+        },
+        {
+          upsert: true,
+          new: true,
+          session,
+          setDefaultsOnInsert: true,
+        }
       );
+
+      if (!createdParent) {
+        throw new Error(
+          `No se pudo inicializar la categoría: ${parent.key}`
+        );
+      }
 
       if (!parent.children?.length) {
         continue;
       }
 
-      await CategoryModel.create(
-        parent.children.map((child) => ({
-          workspaceId,
-          name: child.name,
-          type,
-          parentId: createdParent._id,
-          icon: child.icon,
-          color: child.color,
-          createdBy: userId,
-        })),
-        {
-          session,
-          ordered: true,
+      // Crear o recuperar cada subcategoría.
+      for (const child of parent.children) {
+        const createdChild = await CategoryModel.findOneAndUpdate(
+          {
+            workspaceId,
+            key: child.key,
+          },
+          {
+            $setOnInsert: {
+              workspaceId,
+              key: child.key,
+              name: child.name,
+              type,
+              parentId: createdParent._id,
+              icon: child.icon,
+              color: child.color,
+              createdBy: userId,
+            },
+          },
+          {
+            upsert: true,
+            new: true,
+            session,
+            setDefaultsOnInsert: true,
+          }
+        );
+
+        if (!createdChild) {
+          throw new Error(
+            `No se pudo inicializar la subcategoría: ${child.key}`
+          );
         }
-      );
+      }
     }
   }
+
+  await ensureFinancialObligationsCategory({
+    workspaceId,
+    userId,
+    session,
+  });
+
+  await ensureLoansReceivableCategory({
+    workspaceId,
+    userId,
+    session,
+  });
 }

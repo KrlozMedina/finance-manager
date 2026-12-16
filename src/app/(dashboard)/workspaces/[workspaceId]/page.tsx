@@ -339,7 +339,7 @@ export default function WorkspaceSettingsPage() {
             label="Moneda principal"
             name="defaultCurrency"
             value={currency}
-            onChange={(event) => setCurrency(event.target.value)}
+            onChange={setCurrency}
             options={CURRENCY_OPTIONS}
             disabled={!canUpdate}
           />

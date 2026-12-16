@@ -2,10 +2,9 @@
 "use client";
 
 import { useState } from "react";
-
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-
 import styles from "./MembersList.module.scss";
+import Button from "@/components/ui/Button";
 
 export type WorkspaceRole = "OWNER" | "ADMIN" | "EDITOR" | "VIEWER";
 
@@ -342,7 +341,7 @@ export default function MembersList({
 
                 <td>
                   {canRemoveMember(member) ? (
-                    <button
+                    <Button
                       type="button"
                       className={styles.removeButton}
                       onClick={() => {
@@ -353,7 +352,7 @@ export default function MembersList({
                       aria-label={`Retirar a ${member.name}`}
                     >
                       Retirar
-                    </button>
+                    </Button>
                   ) : (
                     <span className={styles.noActions}>—</span>
                   )}
@@ -369,25 +368,25 @@ export default function MembersList({
           className={styles.pagination}
           aria-label="Paginación de miembros"
         >
-          <button
+          <Button
             type="button"
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
           >
             Anterior
-          </button>
+          </Button>
 
           <span>
             Página {pagination.page} de {pagination.totalPages}
           </span>
 
-          <button
+          <Button
             type="button"
             disabled={page >= pagination.totalPages}
             onClick={() => onPageChange(page + 1)}
           >
             Siguiente
-          </button>
+          </Button>
         </nav>
       )}
 

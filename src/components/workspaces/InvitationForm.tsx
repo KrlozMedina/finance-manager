@@ -142,9 +142,7 @@ export default function InvitationForm({
         <Select
           label="Rol"
           value={role}
-          onChange={(event) =>
-            setRole(event.target.value as InvitationRole)
-          }
+          onChange={(value) => setRole(value as InvitationRole)}
           options={roleOptions}
         />
 

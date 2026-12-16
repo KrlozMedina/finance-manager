@@ -14,6 +14,13 @@ const categorySchema = new Schema(
       required: true,
     },
 
+    key: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      maxlength: 80,
+    },
+
     name: {
       type: String,
       required: true,
@@ -100,6 +107,17 @@ categorySchema.index({
   workspaceId: 1,
   createdBy: 1,
 });
+
+// Evitar categorías predeterminadas duplicadas por workspace.
+categorySchema.index(
+  { workspaceId: 1, key: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      key: { $type: "string" },
+    },
+  }
+);
 
 export type Category = InferSchemaType<
   typeof categorySchema

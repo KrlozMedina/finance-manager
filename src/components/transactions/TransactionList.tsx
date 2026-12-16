@@ -8,6 +8,7 @@ import { formatCurrency } from "@/lib/currency/currency";
 
 import styles from "./TransactionList.module.scss";
 import TransactionForm, { type EditableTransactionInput } from "./TransactionForm";
+import Button from "@/components/ui/Button";
 
 type TransactionType =
   | "income"
@@ -67,6 +68,7 @@ interface Transaction {
   amountMinor: number;
   currency: string;
   status: TransactionStatus;
+  reversed?: boolean;
   accountId: PopulatedAccount | null;
   destinationAccountId: PopulatedAccount | null;
   creditCardAccountId?: PopulatedAccount | null;
@@ -449,12 +451,12 @@ export default function TransactionList() {
           <p>Consulta tus ingresos, gastos y transferencias.</p>
         </div>
 
-        <button
+        <Button
           type="button"
           onClick={() => setShowForm(true)}
         >
           Nuevo movimiento
-        </button>
+        </Button>
       </header>
 
       <section className={styles.filters}>
@@ -570,13 +572,13 @@ export default function TransactionList() {
           />
         </div>
 
-        <button
+        <Button
           type="button"
           className={styles.resetButton}
           onClick={resetFilters}
         >
           Limpiar filtros
-        </button>
+        </Button>
       </section>
 
       <div className={styles.listHeading}>
@@ -684,9 +686,15 @@ export default function TransactionList() {
                 </strong>
 
                 <span
-                  className={`${styles.status} ${styles[transaction.status]}`}
+                  className={`${styles.status} ${
+                    transaction.reversed
+                      ? styles.reversed
+                      : styles[transaction.status]
+                  }`}
                 >
-                  {STATUS_LABELS[transaction.status]}
+                  {transaction.reversed
+                    ? "Revertido"
+                    : STATUS_LABELS[transaction.status]}
                 </span>
 
                 {transaction.status === "pending" && (
@@ -697,39 +705,39 @@ export default function TransactionList() {
                       transaction.type === "transfer" ||
                       transaction.type === "card_purchase"
                     ) && (
-                      <button
+                      <Button
                         type="button"
                         className={styles.secondaryActionButton}
                         disabled={processingTransactionId === transaction.id}
                         onClick={() => setEditingTransaction(transaction as EditableTransactionInput)}
                       >
                         Editar
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button
                       type="button"
                       className={styles.confirmButton}
                       disabled={processingTransactionId === transaction.id}
                       onClick={() => void handlePendingAction(transaction, "confirm")}
                     >
                       {processingTransactionId === transaction.id ? "Procesando..." : "Confirmar"}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       className={styles.secondaryActionButton}
                       disabled={processingTransactionId === transaction.id}
                       onClick={() => void handlePendingAction(transaction, "cancel")}
                     >
                       Cancelar
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       className={styles.deleteButton}
                       disabled={processingTransactionId === transaction.id}
                       onClick={() => void handlePendingAction(transaction, "delete")}
                     >
                       Eliminar
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -740,7 +748,7 @@ export default function TransactionList() {
 
       {pagination.totalPages > 1 && (
         <nav className={styles.pagination} aria-label="Paginación">
-          <button
+          <Button
             type="button"
             disabled={pagination.page <= 1 || isLoading}
             onClick={() =>
@@ -751,13 +759,13 @@ export default function TransactionList() {
             }
           >
             Anterior
-          </button>
+          </Button>
 
           <span>
             Página {pagination.page} de {pagination.totalPages}
           </span>
 
-          <button
+          <Button
             type="button"
             disabled={
               pagination.page >= pagination.totalPages || isLoading
@@ -770,7 +778,7 @@ export default function TransactionList() {
             }
           >
             Siguiente
-          </button>
+          </Button>
         </nav>
       )}
 

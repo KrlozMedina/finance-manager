@@ -9,6 +9,7 @@ import { connectDB } from "@/lib/mongodb/connection";
 
 import { AccountModel } from "@/modules/accounts/account.model";
 import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
+import { isSupportedCurrency } from "@/lib/currency/currency";
 
 const ACCOUNT_TYPES = [
   "bank",
@@ -43,6 +44,9 @@ const DETAIL_FIELDS = [
 // GET: consultar cuentas activas del workspace.
 export async function GET() {
   try {
+    // Establecer conexión antes de cualquier consulta.
+    await connectDB();
+
     const user = await getCurrentUser();
 
     if (!user) {
@@ -87,8 +91,6 @@ export async function GET() {
       );
     }
 
-    await connectDB();
-
     const accounts = await AccountModel.find({
       workspaceId,
       status: "active",
@@ -127,9 +129,15 @@ export async function GET() {
 
 // POST: crear cuenta y registrar saldo inicial.
 export async function POST(request: Request) {
-  const session = await mongoose.startSession();
+  let session: mongoose.ClientSession | null = null;
 
   try {
+    // Establecer conexión antes de cualquier consulta.
+    await connectDB();
+
+    // Iniciar sesión después de establecer la conexión.
+    session = await mongoose.startSession();
+
     const user = await getCurrentUser();
 
     if (!user) {
@@ -265,12 +273,12 @@ export async function POST(request: Request) {
 
     if (
       typeof currency !== "string" ||
-      !/^[A-Za-z]{3}$/.test(currency)
+      !isSupportedCurrency(currency)
     ) {
       return NextResponse.json(
         {
           success: false,
-          message: "La moneda debe tener un código de tres letras.",
+          message: "La moneda seleccionada no está soportada.",
         },
         { status: 400 }
       );
@@ -440,6 +448,7 @@ export async function POST(request: Request) {
     if (
       type !== "credit_card" &&
       (
+        details.last4 !== undefined ||
         details.creditLimitMinor !== undefined ||
         details.cutoffDay !== undefined ||
         details.paymentDay !== undefined
@@ -480,8 +489,6 @@ export async function POST(request: Request) {
       }
     }
 
-    await connectDB();
-
     let createdAccountId: mongoose.Types.ObjectId | null = null;
 
     await session.withTransaction(async () => {
@@ -489,9 +496,7 @@ export async function POST(request: Request) {
         [
           {
             workspaceId: active.workspace._id,
-            name: data.name instanceof String
-              ? data.name.toString().trim()
-              : (data.name as string).trim(),
+            name: (data.name as string).trim(),
             institution,
             type,
             currency: currency.toUpperCase(),
@@ -577,6 +582,8 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   } finally {
-    await session.endSession();
+    if (session) {
+      await session.endSession();
+    }
   }
 }

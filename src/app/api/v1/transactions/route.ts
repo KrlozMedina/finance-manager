@@ -4,6 +4,7 @@ import { getActiveWorkspace } from "@/lib/auth/get-active-workspace";
 import { requireWorkspacePermission } from "@/lib/auth/require-workspace-permission";
 import { connectDB } from "@/lib/mongodb/connection";
 import { TransactionModel } from "@/modules/transactions/transaction.model";
+import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
 import {
   createFinancialTransaction,
   createTransferTransaction,
@@ -12,6 +13,7 @@ import {
   TransactionServiceError,
 } from "@/modules/transactions/transaction.service";
 import { AccountModel } from "@/modules/accounts/account.model";
+import { LoanModel } from "@/modules/loans/loan.model";
 function parseDateFilter(value: string, isEndDate: boolean): {
   operator: "$gte" | "$lt" | "$lte";
   date: Date;
@@ -199,6 +201,16 @@ export async function GET(request: Request) {
     const accessibleAccountIdStrings = new Set(
       accessibleAccountIds.map((id) => id.toString())
     );
+    // Los pagos de préstamos se relacionan con la cuenta del préstamo
+    // mediante Loan.accountId y Transaction.loanId, no mediante
+    // Transaction.accountId (que representa la cuenta desde la que se paga).
+    const accessibleLoans = await LoanModel.find({
+      workspaceId,
+      accountId: { $in: accessibleAccountIds },
+    })
+      .select("_id accountId")
+      .lean();
+    const accessibleLoanIds = accessibleLoans.map((loan) => loan._id);
     // Una cuenta no accesible no debe permitir consultar movimientos.
     if (
       accountId &&
@@ -220,23 +232,32 @@ export async function GET(request: Request) {
       deletedAt: null,
     };
     const andFilters: Record<string, unknown>[] = [];
-    // La transacción debe tener al menos una cuenta accesible.
+    // La transacción debe estar relacionada con una cuenta accesible.
+    // Los pagos de préstamos también se resuelven mediante Loan.accountId.
     andFilters.push({
       $or: [
         { accountId: { $in: accessibleAccountIds } },
         { destinationAccountId: { $in: accessibleAccountIds } },
         { creditCardAccountId: { $in: accessibleAccountIds } },
+        { loanId: { $in: accessibleLoanIds } },
       ],
     });
     if (type) filters.type = type;
     if (status) filters.status = status;
-    // Filtro de cuenta: origen o destino.
+    // Filtro de cuenta: origen, destino, tarjeta o cuenta asociada al préstamo.
     if (accountId) {
+      const accountLoanIds = accessibleLoans
+        .filter((loan) => loan.accountId.toString() === accountId)
+        .map((loan) => loan._id);
+
       andFilters.push({
         $or: [
           { accountId },
           { destinationAccountId: accountId },
           { creditCardAccountId: accountId },
+          ...(accountLoanIds.length > 0
+            ? [{ loanId: { $in: accountLoanIds } }]
+            : []),
         ],
       });
     }
@@ -322,6 +343,21 @@ export async function GET(request: Request) {
         .lean(),
       TransactionModel.countDocuments(filters),
     ]);
+
+    // Detectar movimientos revertidos sin modificar su estado original.
+    // La consulta se limita a los movimientos de la página actual y al workspace.
+    const transactionIds = transactions.map((transaction) => transaction._id);
+    const reversedTransactionIds = transactionIds.length > 0
+      ? await LedgerEntryModel.distinct("transactionId", {
+          workspaceId,
+          transactionId: { $in: transactionIds },
+          type: "reversal",
+        })
+      : [];
+    const reversedTransactionIdSet = new Set(
+      reversedTransactionIds.map((id) => id.toString())
+    );
+
     return NextResponse.json({
       success: true,
       data: transactions.map((transaction) => ({
@@ -329,6 +365,7 @@ export async function GET(request: Request) {
         id: transaction._id.toString(),
         workspaceId: transaction.workspaceId.toString(),
         createdBy: transaction.createdBy.toString(),
+        reversed: reversedTransactionIdSet.has(transaction._id.toString()),
       })),
       pagination: {
         page,

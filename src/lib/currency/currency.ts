@@ -20,6 +20,12 @@ export const CURRENCIES: CurrencyOption[] = [
   { code: "CHF", name: "Franco suizo", symbol: "CHF" },
 ];
 
+export function isSupportedCurrency(currency: string): boolean {
+  return CURRENCIES.some(
+    (item) => item.code === currency.toUpperCase()
+  );
+}
+
 const CURRENCY_EXPONENTS: Record<string, number> = {
   BIF: 0,
   CLP: 0,

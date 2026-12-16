@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useWorkspace } from "@/contexts/WorkspaceProvider";
+import Select from "@/components/ui/Select/Select";
 import styles from "./WorkspaceSelector.module.scss";
 
 export default function WorkspaceSelector() {
@@ -35,7 +36,6 @@ export default function WorkspaceSelector() {
       setChangeError(null);
 
       await selectWorkspace(workspaceId);
-
       router.refresh();
     } catch (error) {
       console.error("[WorkspaceSelector]", error);
@@ -43,7 +43,7 @@ export default function WorkspaceSelector() {
       setChangeError(
         error instanceof Error
           ? error.message
-          : "No fue posible cambiar el workspace."
+          : "No fue posible cambiar el workspace.",
       );
     } finally {
       setChanging(false);
@@ -52,7 +52,11 @@ export default function WorkspaceSelector() {
 
   if (isLoading) {
     return (
-      <div className={styles.selector} role="status" aria-live="polite">
+      <div
+        className={styles.selector}
+        role="status"
+        aria-live="polite"
+      >
         <span className={styles.loading}>
           Cargando workspace...
         </span>
@@ -71,10 +75,7 @@ export default function WorkspaceSelector() {
   }
 
   return (
-    <div
-      className={styles.selector}
-      aria-busy={changing}
-    >
+    <div className={styles.selector} aria-busy={changing}>
       <div className={styles.info}>
         <span className={styles.label}>WORKSPACE</span>
 
@@ -93,25 +94,30 @@ export default function WorkspaceSelector() {
       </div>
 
       {workspaces.length > 1 && (
-        <select
-          className={styles.select}
-          value={activeWorkspace.id}
-          disabled={changing}
-          onChange={(event) => {
-            void handleChange(event.target.value);
-          }}
-          aria-label={`Workspace activo: ${activeWorkspace.name}. Cambiar workspace`}
-        >
-          {workspaces.map((workspace) => (
-            <option key={workspace.id} value={workspace.id}>
-              {workspace.name}
-            </option>
-          ))}
-        </select>
+        <div className={styles.selectWrapper}>
+          <Select
+            ariaLabel="Cambiar workspace"
+            value={activeWorkspace.id}
+            options={workspaces.map((workspace) => ({
+              value: workspace.id,
+              label: workspace.name,
+            }))}
+            onChange={(workspaceId) => {
+              void handleChange(workspaceId);
+            }}
+            disabled={changing}
+            fullWidth
+            compact
+          />
+        </div>
       )}
 
       {changing && (
-        <span className={styles.loading} role="status" aria-live="polite">
+        <span
+          className={styles.loading}
+          role="status"
+          aria-live="polite"
+        >
           Cambiando...
         </span>
       )}

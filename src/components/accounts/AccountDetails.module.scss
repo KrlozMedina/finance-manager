@@ -43,10 +43,38 @@
   display: inline-flex;
   align-items: center;
   padding: 0.35rem 0.65rem;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--color-surface-secondary, #eee);
+  color: var(--color-text, #222);
   font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
+}
+
+.transactionStatus_confirmed {
+  border-color: color-mix(in srgb, var(--color-success, #198754) 24%, transparent);
+  background: color-mix(in srgb, var(--color-success, #198754) 12%, transparent);
+  color: var(--color-success, #198754);
+}
+
+.transactionStatus_pending {
+  border-color: color-mix(in srgb, var(--color-warning, #946200) 26%, transparent);
+  background: color-mix(in srgb, var(--color-warning, #946200) 12%, transparent);
+  color: var(--color-warning, #946200);
+}
+
+.transactionStatus_cancelled {
+  border-color: color-mix(in srgb, var(--color-danger, #dc3545) 24%, transparent);
+  background: color-mix(in srgb, var(--color-danger, #dc3545) 12%, transparent);
+  color: var(--color-danger, #dc3545);
+}
+
+.transactionStatus_reversed {
+  border-color: color-mix(in srgb, var(--color-primary, #4778d0) 26%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #4778d0) 12%, transparent);
+  color: var(--color-primary, #4778d0);
 }
 
 .balanceCard,
@@ -314,8 +342,255 @@
   background: rgb(0 0 0 / 55%);
 }
 
+
 .modalContent {
   width: min(100%, 600px);
   max-height: 90vh;
+  overflow-x: hidden;
   overflow-y: auto;
+
+  padding: 1.5rem;
+
+  background-color: var(--color-surface);
+  color: var(--color-text);
+
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+
+  box-shadow: var(--shadow-lg);
+
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 600px) {
+  .modalOverlay {
+    padding: 0.5rem;
+  }
+
+  .modalContent {
+    width: 100%;
+    max-height: 95dvh;
+    padding: 1rem;
+    border-radius: 0.75rem;
+  }
+}
+
+.loansSection {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border, #ddd);
+  border-radius: 1rem;
+  background: var(--color-surface, #fff);
+}
+
+.loansList {
+  display: grid;
+  gap: 1rem;
+}
+
+.loanCard {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border, #ddd);
+  border-radius: 0.85rem;
+  background: var(--color-surface, #fff);
+}
+
+.loanCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.loanTitle {
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  p {
+    margin: 0.3rem 0 0;
+    color: var(--color-text-secondary, #777);
+    font-size: 0.85rem;
+  }
+}
+
+.loanStatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: var(--color-surface-secondary, #eee);
+  color: var(--color-text, #333);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.loanStatus_active {
+  color: var(--color-success, #198754);
+}
+
+.scheduleStatus_pending {
+  color: var(--color-warning, #946200);
+}
+
+.loanStatus_paid,
+.scheduleStatus_paid {
+  color: var(--color-success, #198754);
+}
+
+.loanStatus_cancelled,
+.scheduleStatus_cancelled {
+  color: var(--color-danger, #dc3545);
+}
+
+.scheduleStatus_partial {
+  color: var(--color-primary, #4778d0);
+}
+
+.loanDetails {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+
+  div {
+    min-width: 0;
+  }
+
+  dt {
+    margin-bottom: 0.3rem;
+    color: var(--color-text-secondary, #777);
+    font-size: 0.78rem;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+}
+
+.loanCardActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.cancelLoanButton {
+  border-color: var(--color-danger, #dc3545) !important;
+  background: transparent !important;
+  color: var(--color-danger, #dc3545) !important;
+
+  &:hover:not(:disabled) {
+    background: var(--color-danger, #dc3545) !important;
+    color: #fff !important;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.scheduleSection {
+  min-width: 0;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border, #ddd);
+}
+
+@media (max-width: 900px) {
+  .loanDetails {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .loansSection {
+    padding: 1rem;
+  }
+
+  .loanCardHeader {
+    flex-direction: column;
+  }
+
+  .loanDetails {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.85rem;
+  }
+
+  .loanCardActions {
+    justify-content: stretch;
+
+    button {
+      width: 100%;
+    }
+  }
+}
+
+.loanSectionActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.selectorHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+
+  h2 {
+    margin: 0.25rem 0;
+    font-size: 1.25rem;
+  }
+
+  p:last-child {
+    margin: 0.35rem 0 0;
+    color: var(--color-text-secondary, #777);
+    font-size: 0.9rem;
+  }
+}
+
+.selectorField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+
+}
+
+.selectorActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 600px) {
+  .loanSectionActions {
+    width: 100%;
+    justify-content: stretch;
+
+    button {
+      flex: 1;
+    }
+  }
+
+  .selectorHeader {
+    align-items: flex-start;
+  }
 }

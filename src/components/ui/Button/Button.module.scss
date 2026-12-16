@@ -125,7 +125,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+
   .spinner {
-    animation-duration: 1.5s;
+    animation: none;
+    border-right-color: currentColor;
   }
 }

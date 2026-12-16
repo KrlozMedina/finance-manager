@@ -6,6 +6,8 @@ import type { FormEvent } from "react";
 import { toMinorUnits } from "@/lib/currency/currency";
 import styles from "./AccountForm.module.scss";
 import CurrencySelect from "@/components/common/CurrencySelect/CurrencySelect";
+import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select/Select";
 
 type AccountType =
   | "bank"
@@ -200,44 +202,18 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
     <form
       className={styles.form}
       onSubmit={handleSubmit}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="account-form-title"
     >
-      <header className={styles.header}>
-        <div>
-          <span className={styles.eyebrow}>GESTIÓN FINANCIERA</span>
-          <h2 id="account-form-title">Nueva cuenta</h2>
-          <p>Registra una cuenta y configura su saldo inicial.</p>
-        </div>
-
-        <button
-          className={styles.closeButton}
-          type="button"
-          onClick={onClose}
-          disabled={submitting}
-          aria-label="Cerrar formulario"
-        >
-          ×
-        </button>
-      </header>
-
       <div className={styles.fields}>
         <div className={styles.field}>
-          <label htmlFor="account-type">Tipo de cuenta</label>
-          <select
+          <Select
             id="account-type"
+            label="Tipo de cuenta"
             value={type}
-            onChange={(event) =>
-              handleTypeChange(event.target.value as AccountType)
+            onChange={(value) =>
+              handleTypeChange(value as AccountType)
             }
-          >
-            {ACCOUNT_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            options={ACCOUNT_TYPE_OPTIONS}
+          />
         </div>
 
         <div className={styles.grid}>
@@ -313,17 +289,22 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="account-visibility">Visibilidad</label>
-            <select
+            <Select
               id="account-visibility"
+              label="Visibilidad"
               value={visibility}
-              onChange={(event) =>
-                setVisibility(event.target.value as Visibility)
-              }
-            >
-              <option value="shared">Compartida en el workspace</option>
-              <option value="private">Privada</option>
-            </select>
+              onChange={(value) => setVisibility(value as Visibility)}
+              options={[
+                {
+                  value: "shared",
+                  label: "Compartida en el workspace",
+                },
+                {
+                  value: "private",
+                  label: "Privada",
+                },
+              ]}
+            />
           </div>
         </div>
 
@@ -403,22 +384,22 @@ export default function AccountForm({ onClose, onSuccess }: Props) {
       )}
 
       <footer className={styles.actions}>
-        <button
+        <Button
           className={styles.secondaryButton}
           type="button"
           onClick={onClose}
           disabled={submitting}
         >
           Cancelar
-        </button>
+        </Button>
 
-        <button
+        <Button
           className={styles.primaryButton}
           type="submit"
           disabled={submitting}
         >
           {submitting ? "Guardando..." : "Crear cuenta"}
-        </button>
+        </Button>
       </footer>
     </form>
   );

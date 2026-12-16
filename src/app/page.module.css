@@ -45,7 +45,7 @@
   line-height: 48px;
   letter-spacing: -2.4px;
   text-wrap: balance;
-  color: var(--text-primary);
+  color: var(--color-text);
 }
 
 .intro p {
@@ -58,7 +58,7 @@
 
 .intro a {
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--color-text);
 }
 
 .ctas {
@@ -85,7 +85,7 @@
 }
 
 a.primary {
-  background: var(--text-primary);
+  background: var(--color-text);
   color: var(--background);
   gap: 8px;
 }

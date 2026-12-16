@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTheme } from "@/contexts/ThemeProvider";
 import WorkspaceSelector from "@/components/workspaces/WorkspaceSelector";
 import styles from "./MainLayout.module.scss";
+import Button from "@/components/ui/Button";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -47,26 +48,54 @@ export default function MainLayout({ children }: MainLayoutProps) {
         aria-label="Menú principal"
       >
         <div className={styles.brand}>
-          <div className={styles.brandIcon} aria-hidden="true">
-            F
-          </div>
-
           <span className={styles.brandName}>Finance Manager</span>
 
-          <button
+          <Button
             type="button"
             className={styles.collapseButton}
-            onClick={() => setCollapsed((value) => !value)}
-            aria-label={collapsed ? "Expandir menú" : "Contraer menú"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expandir menú" : "Contraer menú"}
+            onClick={() => {
+              if (mobileOpen) {
+                closeMobileMenu();
+                return;
+              }
+
+              setCollapsed((value) => !value);
+            }}
+            aria-label={
+              mobileOpen
+                ? "Cerrar menú"
+                : collapsed
+                  ? "Expandir menú"
+                  : "Contraer menú"
+            }
+            aria-expanded={mobileOpen || !collapsed}
+            title={
+              mobileOpen
+                ? "Cerrar menú"
+                : collapsed
+                  ? "Expandir menú"
+                  : "Contraer menú"
+            }
           >
-            {collapsed ? "»" : "«"}
-          </button>
+            {mobileOpen ? "×" : collapsed ? "»" : "«"}
+          </Button>
         </div>
 
         <nav className={styles.navigation}>
           <span className={styles.sectionLabel}>GENERAL</span>
+
+          <Link
+            href="/"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              isActive("/") ? styles.active : ""
+            }`}
+            title="Inicio"
+            aria-current={isActive("/") ? "page" : undefined}
+          >
+            <span className={styles.navIcon} aria-hidden="true">⌂</span>
+            <span className={styles.navLabel}>Inicio</span>
+          </Link>
 
           <Link
             href="/dashboard"
@@ -124,19 +153,33 @@ export default function MainLayout({ children }: MainLayoutProps) {
             <span className={styles.navLabel}>Movimientos</span>
           </Link>
 
-          <div className={styles.navItemDisabled} title="Categorías">
+          <Link
+            href="/categories"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              isActive("/categories") ? styles.active : ""
+            }`}
+            title="Categorías"
+            aria-current={isActive("/categories") ? "page" : undefined}
+          >
             <span className={styles.navIcon} aria-hidden="true">▤</span>
             <span className={styles.navLabel}>Categorías</span>
-            <span className={styles.comingSoon}>Próximo</span>
-          </div>
+          </Link>
 
           <span className={styles.sectionLabel}>PLANIFICACIÓN</span>
 
-          <div className={styles.navItemDisabled} title="Presupuestos">
+          <Link
+            href="/budgets"
+            onClick={closeMobileMenu}
+            className={`${styles.navItem} ${
+              isActive("/budgets") ? styles.active : ""
+            }`}
+            title="Presupuestos"
+            aria-current={isActive("/budgets") ? "page" : undefined}
+          >
             <span className={styles.navIcon} aria-hidden="true">◷</span>
             <span className={styles.navLabel}>Presupuestos</span>
-            <span className={styles.comingSoon}>Próximo</span>
-          </div>
+          </Link>
 
           <div className={styles.navItemDisabled} title="Reportes">
             <span className={styles.navIcon} aria-hidden="true">▥</span>
@@ -160,7 +203,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
       <div className={styles.main}>
         <header className={styles.header}>
           <div className={styles.headerLeft}>
-            <button
+            <Button
               type="button"
               className={styles.mobileMenuButton}
               onClick={() => setMobileOpen(true)}
@@ -169,7 +212,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               aria-controls="main-sidebar"
             >
               ☰
-            </button>
+            </Button>
 
             <div>
               <span className={styles.headerEyebrow}>
@@ -182,7 +225,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           <div className={styles.headerActions}>
             <WorkspaceSelector />
 
-            <button
+            <Button
               type="button"
               className={styles.themeButton}
               onClick={toggleTheme}
@@ -194,7 +237,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               title={theme === "light" ? "Tema oscuro" : "Tema claro"}
             >
               {theme === "light" ? "☾" : "☀"}
-            </button>
+            </Button>
           </div>
         </header>
 

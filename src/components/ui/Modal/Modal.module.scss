@@ -1,28 +1,32 @@
-
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: var(--z-modal, 400);
+  z-index: 400;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-4);
+  padding: var(--space-md, 1rem);
   overflow-y: auto;
-  background: rgb(0 0 0 / 50%);
-  animation: fadeIn var(--transition-fast);
+  background-color: rgb(0 0 0 / 62%);
+  animation: fadeIn var(--transition-fast, 150ms ease);
 }
 
 .modal {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  width: 100%;
-  max-height: calc(100vh - 32px);
+  width: min(100%, 760px);
+  max-height: min(90vh, 900px);
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-lg);
-  animation: slideIn var(--transition-fast);
+  border: 1px solid var(--color-border, #d1d5db);
+  border-radius: var(--radius-lg, 12px);
+  background-color: var(--color-surface, #ffffff);
+  color: var(--color-text, #111827);
+  opacity: 1;
+  box-shadow: 0 20px 60px var(--color-shadow, rgb(0 0 0 / 35%));
+  animation: slideIn var(--transition-fast, 150ms ease);
 }
 
 .sm {
@@ -39,17 +43,19 @@
 
 .header {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4) var(--spacing-5);
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-sm, 0.5rem);
+  padding: var(--space-md, 1rem) var(--space-lg, 1.5rem);
+  border-bottom: 1px solid var(--color-border, #d1d5db);
+  background-color: var(--color-surface, #ffffff);
 }
 
 .title {
-  color: var(--color-text);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
+  color: var(--color-text, #111827);
+  font-size: var(--font-size-heading-md, 1.125rem);
+  font-weight: var(--font-weight-semibold, 600);
 }
 
 .closeButton {
@@ -59,36 +65,41 @@
   width: 34px;
   height: 34px;
   border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
+  border-radius: var(--radius-md, 8px);
+  background-color: transparent;
+  color: var(--color-text-secondary, #6b7280);
   font-size: 26px;
   cursor: pointer;
 
   &:hover {
-    background: var(--color-surface-hover);
-    color: var(--color-text);
+    background-color: var(--color-surface-container, #f3f4f6);
+    color: var(--color-text, #111827);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-primary, #6366f1);
     outline-offset: 2px;
   }
 }
 
 .body {
-  flex: 1;
-  padding: var(--spacing-5);
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-lg, 1.5rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--color-surface, #ffffff);
 }
 
 .footer {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4) var(--spacing-5);
-  border-top: 1px solid var(--color-border);
+  gap: var(--space-sm, 0.5rem);
+  padding: var(--space-md, 1rem) var(--space-lg, 1.5rem);
+  border-top: 1px solid var(--color-border, #d1d5db);
+  background-color: var(--color-surface, #ffffff);
 }
 
 @keyframes fadeIn {
@@ -120,14 +131,15 @@
   }
 
   .modal {
-    max-height: 90vh;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: var(--radius-lg, 12px) var(--radius-lg, 12px) 0 0;
   }
 
   .header,
   .body,
   .footer {
-    padding: var(--spacing-4);
+    padding: var(--space-md, 1rem);
   }
 }
 

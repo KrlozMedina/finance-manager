@@ -3,6 +3,7 @@
 
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
+import Button from "@/components/ui/Button";
 
 export default function LoginForm() {
   const searchParams = useSearchParams();
@@ -16,7 +17,7 @@ export default function LoginForm() {
     : "/dashboard";
 
   return (
-    <button
+    <Button
       type="button"
       onClick={() =>
         signIn("google", {
@@ -25,6 +26,6 @@ export default function LoginForm() {
       }
     >
       Continuar con Google
-    </button>
+    </Button>
   );
 }

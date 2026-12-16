@@ -1,9 +1,10 @@
-
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import styles from "./TransactionForm.module.scss";
 import { formatCurrency, toMinorUnits } from "@/lib/currency/currency";
+import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select/Select";
 
 type TransactionType = "income" | "expense" | "transfer" | "card_purchase" | "card_payment";
 type TransactionStatus = "pending" | "confirmed";
@@ -61,18 +62,34 @@ function minorToInput(amountMinor: number, currency: string): string {
   return (amountMinor / 10 ** digits).toFixed(digits);
 }
 
+function formatBogotaDateTime(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const values = Object.fromEntries(
+    parts
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
 function dateToInput(value: string): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return getLocalDateTime();
+    return getBogotaDateTime();
   }
 
-  const offset = date.getTimezoneOffset() * 60_000;
-
-  return new Date(date.getTime() - offset)
-    .toISOString()
-    .slice(0, 16);
+  return formatBogotaDateTime(date);
 }
 
 const TRANSFER_ACCOUNT_TYPES = [
@@ -109,13 +126,13 @@ interface Props {
   initialTransaction?: EditableTransactionInput;
 }
 
-function getLocalDateTime(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
+function getBogotaDateTime(): string {
+  return formatBogotaDateTime(new Date());
+}
 
-  return new Date(now.getTime() - offset)
-    .toISOString()
-    .slice(0, 16);
+/** Convierte una hora local de Colombia al instante UTC correspondiente. */
+function toBogotaISOString(value: string): string {
+  return new Date(`${value}:00-05:00`).toISOString();
 }
 
 function flattenCategories(
@@ -167,7 +184,7 @@ export default function TransactionForm({
   const [date, setDate] = useState(
     initialTransaction
       ? dateToInput(initialTransaction.date)
-      : getLocalDateTime()
+      : getBogotaDateTime()
   );
   const [notes, setNotes] = useState(initialTransaction?.notes ?? "");
 
@@ -179,7 +196,7 @@ export default function TransactionForm({
   const [error, setError] = useState("");
 
   const toISOString = (value: string) => {
-    return new Date(value).toISOString();
+    return toBogotaISOString(value);
   };
 
   useEffect(() => {
@@ -645,14 +662,14 @@ export default function TransactionForm({
           <p>{isEditing ? "Actualiza los datos del movimiento pendiente." : "Registra un ingreso, gasto, transferencia, compra o pago de tarjeta."}</p>
         </div>
 
-        <button type="button" onClick={onClose} aria-label="Cerrar">
+        <Button type="button" onClick={onClose} aria-label="Cerrar">
           ×
-        </button>
+        </Button>
       </header>
 
       {!isEditing && <div className={styles.typeSelector}>
         {(["income", "expense", "transfer", "card_purchase", "card_payment"] as const).map((item) => (
-          <button
+          <Button
             key={item}
             type="button"
             className={type === item ? styles.active : ""}
@@ -667,7 +684,7 @@ export default function TransactionForm({
                   : item === "card_purchase"
                     ? "Compra con tarjeta"
                     : "Pago de tarjeta"}
-          </button>
+          </Button>
         ))}
       </div>}
 
@@ -697,95 +714,102 @@ export default function TransactionForm({
         </div>
 
         {!isEditing && <div className={styles.field}>
-          <label htmlFor="transaction-status">Estado</label>
-          <select
-            id="transaction-status"
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value as TransactionStatus)
-            }
-          >
-            <option value="confirmed">Confirmado</option>
-            <option value="pending">Pendiente</option>
-          </select>
+          {!isEditing && (
+            <Select
+              id="transaction-status"
+              label="Estado"
+              value={status}
+              onChange={(value) => setStatus(value as TransactionStatus)}
+              options={[
+                { value: "confirmed", label: "Confirmado" },
+                { value: "pending", label: "Pendiente" },
+              ]}
+            />
+          )}
         </div>}
       </div>
 
       <div className={styles.field}>
-        <label htmlFor="transaction-account">
-          {type === "transfer" || type === "card_payment" ? "Cuenta de origen" : type === "card_purchase" ? "Tarjeta de crédito" : "Cuenta"}
-        </label>
-        <select
+        <Select
           id="transaction-account"
+          label={
+            type === "transfer" || type === "card_payment"
+              ? "Cuenta de origen"
+              : type === "card_purchase"
+                ? "Tarjeta de crédito"
+                : "Cuenta"
+          }
           value={accountId}
-          onChange={(event) => setAccountId(event.target.value)}
-          required
-        >
-          <option value="">Seleccionar cuenta</option>
-          {availableAccounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} ({account.currency})
-            </option>
-          ))}
-        </select>
+          onChange={setAccountId}
+          placeholder="Seleccionar cuenta"
+          options={availableAccounts.map((account) => ({
+            value: account.id,
+            label: `${account.name} (${account.currency})`,
+          }))}
+        />
       </div>
 
       {type === "card_payment" && (
         <div className={styles.field}>
-          <label htmlFor="payment-credit-card">Tarjeta de crédito destino</label>
-          <select
+          <Select
             id="payment-credit-card"
+            label="Tarjeta de crédito destino"
             value={creditCardAccountId}
-            onChange={(event) => {
-              const nextCardId = event.target.value;
+            onChange={(nextCardId) => {
               setCreditCardAccountId(nextCardId);
-              const nextCard = accounts.find((account) => account.id === nextCardId);
+
+              const nextCard = accounts.find(
+                (account) => account.id === nextCardId
+              );
+
               const compatibleSource = accounts.find(
                 (account) =>
                   account.status === "active" &&
                   account.type !== "credit_card" &&
                   account.currency === nextCard?.currency
               );
+
               setAccountId((current) => {
-                const currentAccount = accounts.find((account) => account.id === current);
+                const currentAccount = accounts.find(
+                  (account) => account.id === current
+                );
+
                 return currentAccount?.currency === nextCard?.currency
                   ? current
                   : compatibleSource?.id ?? "";
               });
             }}
-            required
-          >
-            <option value="">Seleccionar tarjeta</option>
-            {accounts
-              .filter((account) => account.type === "credit_card" && account.status === "active")
-              .map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name} ({account.currency})
-                </option>
-              ))}
-          </select>
+            placeholder="Seleccionar tarjeta"
+            options={accounts
+              .filter(
+                (account) =>
+                  account.type === "credit_card" &&
+                  account.status === "active"
+              )
+              .map((account) => ({
+                value: account.id,
+                label: `${account.name} (${account.currency})`,
+              }))}
+          />
         </div>
       )}
 
       {type === "transfer" ? (
         <>
           <div className={styles.field}>
-            <label htmlFor="destination-account">Cuenta de destino</label>
-            <select
+            <Select
               id="destination-account"
+              label="Cuenta de destino"
               value={destinationAccountId}
-              onChange={(event) => setDestinationAccountId(event.target.value)}
-              required
-            >
-              <option value="">Seleccionar cuenta</option>
-              {availableAccounts
+              onChange={setDestinationAccountId}
+              placeholder="Seleccionar cuenta"
+              options={availableAccounts
                 .filter((account) => account.id !== accountId)
-                .map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name} ({account.currency})
-                  </option>
-                ))}
-            </select>
+                .map((account) => ({
+                  value: account.id,
+                  label: `${account.name} (${account.currency})`,
+                }))}
+            />
           </div>
 
           <div className={styles.grid}>
@@ -848,20 +872,18 @@ export default function TransactionForm({
               </div>
 
               <div className={styles.field}>
-                <label htmlFor="fee-category">Categoría de comisión</label>
-                <select
+                <Select
                   id="fee-category"
+                  label="Categoría de comisión"
                   value={feeCategoryId}
-                  onChange={(event) => setFeeCategoryId(event.target.value)}
+                  onChange={setFeeCategoryId}
                   disabled={!feeAmount.trim()}
-                >
-                  <option value="">Seleccionar</option>
-                  {expenseCategories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Seleccionar"
+                  options={expenseCategories.map((category) => ({
+                    value: category.id,
+                    label: category.label,
+                  }))}
+                />
               </div>
             </div>
           </div>
@@ -903,7 +925,7 @@ export default function TransactionForm({
               <div className={styles.field}>
                 <label>Distribución por categorías</label>
                 <div className={styles.actions}>
-                  <button
+                  <Button
                     type="button"
                     aria-pressed={!useSplits}
                     onClick={() => {
@@ -914,8 +936,9 @@ export default function TransactionForm({
                     }}
                   >
                     Una categoría
-                  </button>
-                  <button
+                  </Button>
+
+                  <Button
                     type="button"
                     aria-pressed={useSplits}
                     onClick={() => {
@@ -926,40 +949,43 @@ export default function TransactionForm({
                     }}
                   >
                     Dividir por categorías
-                  </button>
+                  </Button>
                 </div>
 
                 {!useSplits ? (
-                  <select
+                  <Select
                     id="transaction-category"
+                    label="Categoría"
                     value={categoryId}
-                    onChange={(event) => setCategoryId(event.target.value)}
-                    required
-                  >
-                    <option value="">Seleccionar categoría</option>
-                    {expenseCategories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCategoryId}
+                    placeholder="Seleccionar categoría"
+                    options={expenseCategories.map((category) => ({
+                      value: category.id,
+                      label: category.label,
+                    }))}
+                  />
                 ) : (
                   <div className={styles.field}>
                     {splitRows.map((row, index) => (
                       <div className={styles.grid} key={`split-${index}`}>
-                        <select
-                          aria-label={`Categoría de división ${index + 1}`}
+                        <Select
+                          ariaLabel={`Categoría de división ${index + 1}`}
                           value={row.categoryId}
-                          onChange={(event) => setSplitRows((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, categoryId: event.target.value } : item))}
-                          required
-                        >
-                          <option value="">Seleccionar categoría</option>
-                          {expenseCategories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.label}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(value) =>
+                            setSplitRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, categoryId: value }
+                                  : item
+                              )
+                            )
+                          }
+                          placeholder="Seleccionar categoría"
+                          options={expenseCategories.map((category) => ({
+                            value: category.id,
+                            label: category.label,
+                          }))}
+                        />
                         <input
                           type="text"
                           inputMode="decimal"
@@ -969,22 +995,22 @@ export default function TransactionForm({
                           onChange={(event) => setSplitRows((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, amount: event.target.value } : item))}
                           required
                         />
-                        <button
+                        <Button
                           type="button"
                           onClick={() => setSplitRows((current) => current.filter((_, itemIndex) => itemIndex !== index))}
                           disabled={splitRows.length === 1}
                           aria-label={`Eliminar división ${index + 1}`}
                         >
                           Quitar
-                        </button>
+                        </Button>
                       </div>
                     ))}
-                    <button
+                    <Button
                       type="button"
                       onClick={() => setSplitRows((current) => [...current, { categoryId: "", amount: "" }])}
                     >
                       Añadir categoría
-                    </button>
+                    </Button>
                     <p>
                       La suma de las divisiones debe ser igual al importe total de la compra.
                     </p>
@@ -993,20 +1019,17 @@ export default function TransactionForm({
               </div>
             ) : (
               <div className={styles.field}>
-                <label htmlFor="transaction-category">Categoría</label>
-                <select
+                <Select
                   id="transaction-category"
+                  label="Categoría"
                   value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                  required
-                >
-                  <option value="">Seleccionar categoría</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCategoryId}
+                  placeholder="Seleccionar categoría"
+                  options={categories.map((category) => ({
+                    value: category.id,
+                    label: category.label,
+                  }))}
+                />
               </div>
             )}
           </div>
@@ -1046,16 +1069,16 @@ export default function TransactionForm({
       {error && <p className={styles.error}>{error}</p>}
 
       <footer className={styles.actions}>
-        <button type="button" onClick={onClose} disabled={submitting}>
+        <Button type="button" onClick={onClose} disabled={submitting}>
           Cancelar
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="submit"
           disabled={submitting || availableAccounts.length === 0}
         >
           {submitting ? "Guardando..." : isEditing ? "Guardar cambios" : type === "card_payment" ? "Registrar pago" : "Registrar movimiento"}
-        </button>
+        </Button>
       </footer>
     </form>
   );

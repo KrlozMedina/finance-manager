@@ -1,9 +1,5 @@
-
 import mongoose from "mongoose";
-
 import { CategoryModel } from "./category.model";
-
-import { TransactionModel } from "@/modules/transactions/transaction.model";
 
 interface GetCategoriesParams {
   workspaceId: string;
@@ -44,7 +40,7 @@ export async function getCategories({
 
   const categories = await CategoryModel.find(filter)
     .select(
-      "_id name type parentId icon color status createdAt updatedAt"
+      "_id key name type parentId icon color status createdAt updatedAt"
     )
     .sort({ name: 1 })
     .lean();
@@ -53,6 +49,7 @@ export async function getCategories({
 
   type CategoryNode = {
     id: string;
+    key: string | null;
     name: string;
     type: "income" | "expense";
     icon: string;
@@ -71,6 +68,7 @@ export async function getCategories({
 
     categoryMap.set(id, {
       id,
+      key: category.key ?? null,
       name: category.name,
       type: category.type,
       icon: category.icon,
@@ -256,6 +254,25 @@ export async function updateCategory({
     );
   }
 
+  const isFinancialObligationsCategory =
+    category.key === "financial_obligations";
+
+  if (isFinancialObligationsCategory) {
+    if (name !== undefined && name.trim() !== "Obligaciones financieras") {
+      throw new CategoryServiceError(
+        "No puedes cambiar el nombre de una categoría predeterminada del sistema.",
+        409,
+      );
+    }
+
+    if (status === "archived") {
+      throw new CategoryServiceError(
+        "No puedes archivar la categoría predeterminada «Obligaciones financieras».",
+        409,
+      );
+    }
+  }
+
   const hasName = name !== undefined;
   const hasIcon = icon !== undefined;
   const hasColor = color !== undefined;
@@ -297,21 +314,6 @@ export async function updateCategory({
     if (duplicate) {
       throw new CategoryServiceError(
         "Ya existe una categoría con ese nombre en este nivel.",
-        409
-      );
-    }
-
-    const transactionReference = await TransactionModel.exists({
-      workspaceId: workspaceObjectId,
-      $or: [
-        { categoryId: category._id },
-        { "splits.categoryId": category._id },
-      ],
-    });
-
-    if (transactionReference) {
-      throw new CategoryServiceError(
-        "No puedes cambiar el nombre de una categoría que tiene movimientos asociados.",
         409
       );
     }
