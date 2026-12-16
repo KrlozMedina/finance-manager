@@ -16,10 +16,16 @@ type UpdateLoanBody = {
   name?: string;
   counterparty?: string;
   notes?: string | null;
+  otherChargesMinor?: number;
 };
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
-const ALLOWED_FIELDS = ["name", "counterparty", "notes"] as const;
+const ALLOWED_FIELDS = [
+  "name",
+  "counterparty",
+  "notes",
+  "otherChargesMinor",
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -116,6 +122,20 @@ export async function PATCH(request: Request, context: RouteContext) {
         return validationError("Las notas no pueden superar los 1000 caracteres.");
       }
       updates.notes = typeof body.notes === "string" ? body.notes.trim() || null : null;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(body, "otherChargesMinor")) {
+      if (
+        typeof body.otherChargesMinor !== "number" ||
+        !Number.isSafeInteger(body.otherChargesMinor) ||
+        body.otherChargesMinor < 0
+      ) {
+        return validationError(
+          "Los otros cargos por cuota deben ser un entero seguro igual o mayor que cero.",
+        );
+      }
+
+      updates.otherChargesMinor = body.otherChargesMinor;
     }
 
     const loan = await updateLoan({

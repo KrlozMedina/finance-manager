@@ -114,6 +114,9 @@ export async function GET(
       success: true,
       data: loans.map((loan) => ({
         ...loan,
+        // Importe contractual de otros cargos por cuota (unidades menores).
+        // Compatibilidad con préstamos creados antes de incorporar este campo.
+        otherChargesMinor: loan.otherChargesMinor ?? 0,
         id: loan._id.toString(),
         workspaceId: loan.workspaceId.toString(),
         accountId: loan.accountId.toString(),

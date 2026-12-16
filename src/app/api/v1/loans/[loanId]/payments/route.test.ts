@@ -32,7 +32,6 @@ const WORKSPACE_ID = "64b000000000000000000002";
 const LOAN_ID = "64b000000000000000000003";
 const PAYMENT_ACCOUNT_ID = "64b000000000000000000004";
 const SCHEDULE_ID = "64b000000000000000000005";
-const CATEGORY_ID = "64b000000000000000000006";
 
 const validBody = {
   paymentAccountId: PAYMENT_ACCOUNT_ID,
@@ -44,7 +43,6 @@ const validBody = {
       principalMinor: 80000,
       interestMinor: 10000,
       otherChargesMinor: 0,
-      interestCategoryId: CATEGORY_ID,
     },
   ],
   notes: "Pago de prueba",
@@ -261,6 +259,25 @@ describe("POST /api/v1/loans/[loanId]/payments", () => {
     expect(response.status).toBe(400);
   });
 
+  it("debe rechazar los identificadores de categorías obsoletos", async () => {
+    const response = await POST(
+      createRequest({
+        ...validBody,
+        allocations: [
+          {
+            ...validBody.allocations[0],
+            interestCategoryId: "64b000000000000000000006",
+            otherChargesCategoryId: "64b000000000000000000006",
+          },
+        ],
+      }),
+      createContext()
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.registerLoanPayment).not.toHaveBeenCalled();
+  });
+
   it("debe devolver 400 si una asignación contiene campos desconocidos", async () => {
     const response = await POST(
       createRequest({
@@ -311,9 +328,7 @@ describe("POST /api/v1/loans/[loanId]/payments", () => {
           principalMinor: 50000,
           interestMinor: 5000,
           otherChargesMinor: 1000,
-          interestCategoryId: CATEGORY_ID,
-          otherChargesCategoryId: CATEGORY_ID,
-        },
+            },
       ],
     };
 
@@ -341,8 +356,7 @@ describe("POST /api/v1/loans/[loanId]/payments", () => {
             principalMinor: 50000,
             interestMinor: 5000,
             otherChargesMinor: 0,
-            interestCategoryId: CATEGORY_ID,
-          },
+                },
         ],
       }),
       createContext()

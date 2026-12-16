@@ -11,7 +11,11 @@ type RouteContext = {
   params: Promise<{ loanId: string }>;
 };
 
-type AllocationType = "installment" | "principal_prepayment" | "manual";
+type AllocationType =
+  | "installment"
+  | "principal_prepayment"
+  | "manual"
+  | "other_charge";
 
 type PaymentAllocationBody = {
   allocationType: AllocationType;
@@ -19,8 +23,6 @@ type PaymentAllocationBody = {
   principalMinor: number;
   interestMinor: number;
   otherChargesMinor: number;
-  interestCategoryId?: string | null;
-  otherChargesCategoryId?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,8 +81,6 @@ function validateAllocation(
     "principalMinor",
     "interestMinor",
     "otherChargesMinor",
-    "interestCategoryId",
-    "otherChargesCategoryId",
   ];
 
   const unknownFields = Object.keys(value).filter(
@@ -97,7 +97,8 @@ function validateAllocation(
   if (
     value.allocationType !== "installment" &&
     value.allocationType !== "principal_prepayment" &&
-    value.allocationType !== "manual"
+    value.allocationType !== "manual" &&
+    value.allocationType !== "other_charge"
   ) {
     return {
       valid: false,
@@ -128,9 +129,22 @@ function validateAllocation(
   }
 
   if (
-    !isNullableObjectId(value.scheduleId) ||
-    !isNullableObjectId(value.interestCategoryId) ||
-    !isNullableObjectId(value.otherChargesCategoryId)
+    value.allocationType === "other_charge" &&
+    (
+      (value.scheduleId !== undefined && value.scheduleId !== null) ||
+      value.principalMinor !== 0 ||
+      value.interestMinor !== 0 ||
+      value.otherChargesMinor <= 0
+    )
+  ) {
+    return {
+      valid: false,
+      message: `El cargo extraordinario ${index + 1} debe ser independiente del cronograma y contener únicamente otros cargos.`,
+    };
+  }
+
+  if (
+    !isNullableObjectId(value.scheduleId)
   ) {
     return {
       valid: false,
@@ -148,14 +162,6 @@ function validateAllocation(
   if (value.scheduleId !== undefined) {
     allocation.scheduleId = value.scheduleId as string | null;
   }
-  if (value.interestCategoryId !== undefined) {
-    allocation.interestCategoryId = value.interestCategoryId as string | null;
-  }
-  if (value.otherChargesCategoryId !== undefined) {
-    allocation.otherChargesCategoryId =
-      value.otherChargesCategoryId as string | null;
-  }
-
   return { valid: true, allocation };
 }
 

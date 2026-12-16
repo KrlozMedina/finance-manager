@@ -25,6 +25,7 @@ const ALLOWED_FIELDS = [
   "accountId",
   "disbursementAccountId",
   "principalMinor",
+  "otherChargesMinor",
   "currency",
   "interestRate",
   "amortizationMethod",
@@ -237,6 +238,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const otherChargesMinor = data.otherChargesMinor ?? 0;
+
+    if (
+      typeof otherChargesMinor !== "number" ||
+      !Number.isSafeInteger(otherChargesMinor) ||
+      otherChargesMinor < 0
+    ) {
+      return validationError(
+        "Los otros cargos por cuota deben ser un entero seguro igual o mayor que cero."
+      );
+    }
+
     if (
       typeof data.currency !== "string" ||
       !/^[A-Za-z]{3}$/.test(data.currency)
@@ -340,6 +353,7 @@ export async function POST(request: Request) {
       accountId: data.accountId,
       disbursementAccountId,
       principalMinor: data.principalMinor,
+      otherChargesMinor,
       currency: data.currency.toUpperCase(),
       interestRate: data.interestRate,
       amortizationMethod: data.amortizationMethod,
