@@ -440,3 +440,4 @@ export { confirmFinancialTransaction } from "./services/transaction-lifecycle.se
 export { cancelFinancialTransaction } from "./services/transaction-lifecycle.service";
 export { deleteFinancialTransaction } from "./services/transaction-lifecycle.service";
 export { updateFinancialTransaction } from "./services/transaction-lifecycle.service";
+export { reverseFinancialTransaction } from "./services/transaction-reversal.service";

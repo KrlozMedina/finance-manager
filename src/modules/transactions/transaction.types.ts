@@ -12,6 +12,7 @@ export type LoanTransactionType =
 export type TransactionType =
   | FinancialTransactionType
   | "transfer"
+  | "reversal"
   | LoanTransactionType
   | "adjustment"
   | "card_purchase"
@@ -175,4 +176,13 @@ export interface CreateCardChargeInput {
   notes?: string | null;
   status?: TransactionStatus;
   idempotencyKey?: string;
+}
+
+
+export interface ReverseFinancialTransactionInput {
+  workspaceId: string;
+  userId: string;
+  transactionId: string;
+  reason: string;
+  idempotencyKey: string;
 }

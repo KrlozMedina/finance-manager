@@ -30,6 +30,8 @@ const transactionSplitSchema = new Schema(
   }
 );
 
+export type TransactionSplit = InferSchemaType<typeof transactionSplitSchema>;
+
 const transactionExchangeSchema = new Schema(
   {
     fromCurrency: {
@@ -100,14 +102,9 @@ const transactionFeeSchema = new Schema(
 );
 
 
+
 const transactionAccountingEntrySchema = new Schema(
   {
-    categoryId: {
-      type: Schema.Types.ObjectId,
-      ref: "Category",
-      required: true,
-    },
-
     type: {
       type: String,
       enum: ["income", "expense"],
@@ -170,7 +167,7 @@ const transactionSchema = new Schema(
       default: null,
     },
 
-    // Compra original asociada a una devolución.
+    // Relación exclusiva de devoluciones de tarjeta.
     originalTransactionId: {
       type: Schema.Types.ObjectId,
       ref: "Transaction",
@@ -184,12 +181,32 @@ const transactionSchema = new Schema(
       default: null,
     },
 
+    // Relación y metadatos de una reversión completa.
+    reversalOf: {
+      type: Schema.Types.ObjectId,
+      ref: "Transaction",
+      default: null,
+    },
+    reversalReason: {
+      type: String,
+      trim: true,
+      minlength: 5,
+      maxlength: 500,
+      default: null,
+    },
+    reversalType: {
+      type: String,
+      enum: ["income", "expense", "transfer"],
+      default: null,
+    },
+
     type: {
       type: String,
       enum: [
         "income",
         "expense",
         "transfer",
+        "reversal",
         "loan_disbursement",
         "loan_repayment",
         "debt_payment",
@@ -319,6 +336,68 @@ const transactionSchema = new Schema(
 // Validaciones de integridad de la operación.
 
 transactionSchema.pre("validate", function () {
+  if (this.type === "reversal") {
+    if (!this.reversalOf || !this.reversalReason || !this.reversalType) {
+      this.invalidate(
+        "reversalOf",
+        "Una reversión requiere operación original, motivo y tipo original."
+      );
+    }
+    if (this.originalTransactionId || this.loanId || this.creditCardAccountId) {
+      this.invalidate(
+        "type",
+        "Una reversión general no puede asociarse a devoluciones, préstamos ni tarjetas."
+      );
+    }
+    if (!Number.isSafeInteger(this.amountMinor) || this.amountMinor <= 0) {
+      this.invalidate("amountMinor", "El importe de la reversión debe ser un entero seguro mayor que cero.");
+    }
+    if (this.reversalType === "transfer") {
+      if (!this.destinationAccountId || this.categoryId || this.splits.length > 0) {
+        this.invalidate(
+          "destinationAccountId",
+          "La reversión de transferencia debe conservar destino y no tener categorías."
+        );
+      }
+    } else {
+      if (this.destinationAccountId || this.exchange || this.fee) {
+        this.invalidate(
+          "type",
+          "Una reversión de ingreso o gasto no puede contener datos de transferencia."
+        );
+      }
+      const hasCategory = Boolean(this.categoryId);
+      const hasSplits = this.splits.length > 0;
+      if (hasCategory === hasSplits) {
+        this.invalidate("categoryId", "La reversión debe conservar una categoría principal o divisiones, pero no ambas.");
+      }
+      if (hasSplits) {
+        const splitTotal = this.splits.reduce((sum, split) => sum + split.amountMinor, 0);
+        if (!Number.isSafeInteger(splitTotal) || splitTotal !== this.amountMinor) {
+          this.invalidate("splits", "Las divisiones de la reversión deben coincidir con el importe original.");
+        }
+      }
+    }
+    if (
+      !this.reversalReason ||
+      this.reversalReason.trim().length < 5 ||
+      this.reversalReason.trim().length > 500
+    ) {
+      this.invalidate(
+        "reversalReason",
+        "La razón de reversión debe tener entre 5 y 500 caracteres."
+      );
+    }
+    if (this.status !== "confirmed") {
+      this.invalidate("status", "Una reversión debe quedar confirmada.");
+    }
+    return;
+  }
+
+  if (this.reversalOf || this.reversalReason || this.reversalType) {
+    this.invalidate("reversalOf", "Los metadatos de reversión solo aplican al tipo reversal.");
+  }
+
   // Los movimientos de préstamos deben identificar el préstamo asociado.
   const isLoanTransaction = [
     "loan_disbursement",
@@ -361,20 +440,11 @@ transactionSchema.pre("validate", function () {
       );
     }
 
-    // Los préstamos por pagar clasifican la cuota completa en una categoría
-    // general. Los préstamos por cobrar conservan accountingEntries como
-    // clasificación de los ingresos por intereses y otros cargos.
-    if (this.type === "loan_repayment" && !this.categoryId) {
+    // Ambos tipos de pago requieren una categoría principal reservada.
+    if (!this.categoryId) {
       this.invalidate(
         "categoryId",
-        "Los pagos de préstamos por pagar requieren una categoría general."
-      );
-    }
-
-    if (this.type === "debt_payment" && this.categoryId) {
-      this.invalidate(
-        "categoryId",
-        "Los cobros de préstamos utilizan accountingEntries para su clasificación."
+        "Los pagos de préstamos requieren una categoría principal."
       );
     }
 
@@ -404,6 +474,7 @@ transactionSchema.pre("validate", function () {
         "La clasificación contable no puede superar el importe total del pago."
       );
     }
+
   }
 
   // Ingresos y gastos deben tener una categoría principal
@@ -662,6 +733,15 @@ transactionSchema.index({
   originalTransactionId: 1,
   status: 1,
 });
+
+// Una transacción original solo puede tener una reversión completa.
+transactionSchema.index(
+  { workspaceId: 1, reversalOf: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { reversalOf: { $type: "objectId" } },
+  }
+);
 
 // Consultar movimientos asociados a un préstamo.
 transactionSchema.index({
