@@ -19,7 +19,6 @@ import styles from "./BudgetForm.module.scss";
 
 interface Props {
   categories: Category[];
-  budgets: BudgetExecution[];
   period: string;
   defaultCurrency: string;
   budget?: BudgetExecution;
@@ -52,7 +51,6 @@ function getCategoryOptions(categories: Category[]) {
 
 export default function BudgetForm({
   categories,
-  budgets,
   period,
   defaultCurrency,
   budget,
@@ -158,24 +156,44 @@ export default function BudgetForm({
       return;
     }
 
-    if (!isEditing) {
-      const duplicate = budgets.some(
-        (item) =>
-          item.categoryId === categoryId &&
-          item.period === selectedPeriod &&
-          item.currency === currency
-      );
-
-      if (duplicate) {
-        setError(
-          "Ya existe un presupuesto para esta categoría, periodo y moneda. Los presupuestos archivados también cuentan."
-        );
-        return;
-      }
-    }
-
     try {
       setSubmitting(true);
+
+      // Consulta el periodo seleccionado, incluyendo archivados, para evitar
+      // validar contra una lista desactualizada del periodo principal.
+      if (!isEditing) {
+        const existingResponse = await fetch(
+          `/api/v1/budgets?period=${encodeURIComponent(selectedPeriod)}&includeArchived=true`,
+          {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+          }
+        );
+        const existingResult = await existingResponse.json();
+
+        if (
+          !existingResponse.ok ||
+          !existingResult.success ||
+          !Array.isArray(existingResult.data)
+        ) {
+          throw new Error(
+            existingResult.message ||
+              "No fue posible validar los presupuestos del periodo seleccionado."
+          );
+        }
+
+        const duplicate = existingResult.data.some(
+          (item: BudgetExecution) =>
+            item.categoryId === categoryId && item.currency === currency
+        );
+
+        if (duplicate) {
+          throw new Error(
+            "Ya existe un presupuesto para esta categoría, periodo y moneda. Los presupuestos archivados también cuentan."
+          );
+        }
+      }
 
       const response = await fetch(
         isEditing

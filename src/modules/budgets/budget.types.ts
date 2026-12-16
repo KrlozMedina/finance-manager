@@ -3,6 +3,8 @@ export type BudgetStatus = "active" | "archived";
 
 export type BudgetCategoryType = "income" | "expense";
 
+export type BudgetSource = "manual" | "loan_schedule";
+
 export interface CreateBudgetInput {
   workspaceId: string;
   userId: string;
@@ -25,7 +27,9 @@ export interface BudgetExecution {
   categoryType: BudgetCategoryType;
   period: string;
   amountMinor: number;
+  source: BudgetSource;
   executedMinor: number;
+  scheduledMinor: number;
   remainingMinor: number;
   percentage: number;
   currency: string;

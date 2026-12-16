@@ -71,6 +71,13 @@ const budgetSchema = new Schema(
       default: "active",
     },
 
+    source: {
+      type: String,
+      enum: ["manual", "loan_schedule"],
+      required: true,
+      default: "manual",
+    },
+
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: "User",

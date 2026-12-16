@@ -7,6 +7,8 @@ import { TransactionModel } from "@/modules/transactions/transaction.model";
 import { WorkspaceModel } from "@/modules/workspaces/workspace.model";
 
 import { connectDB } from "@/lib/mongodb/connection";
+import { LoanModel } from "@/modules/loans/loan.model";
+import LoanScheduleModel from "@/modules/loans/loan-schedule.model";
 
 import type {
   CreateBudgetInput,
@@ -117,6 +119,16 @@ function validateAmount(amountMinor: number) {
   }
 }
 
+/** Valida importes acumulados para evitar pérdida de precisión monetaria. */
+function assertSafeInteger(value: number, label: string): void {
+  if (!Number.isSafeInteger(value)) {
+    throw new BudgetServiceError(
+      `El importe calculado para ${label} excede el rango de enteros seguros.`,
+      500
+    );
+  }
+}
+
 /**
  * Crear presupuesto mensual.
  */
@@ -183,6 +195,16 @@ export async function createBudget(input: CreateBudgetInput) {
     throw new BudgetServiceError(
       "La categoría no existe o no está disponible para presupuestos.",
       404
+    );
+  }
+
+  if (
+    category.key === "financial_obligations" ||
+    category.key === "loans_receivable"
+  ) {
+    throw new BudgetServiceError(
+      "Esta categoría tiene un presupuesto administrado automáticamente por los préstamos.",
+      409
     );
   }
 
@@ -257,6 +279,26 @@ export async function updateBudget(input: UpdateBudgetInput) {
 
   await connectDB();
 
+  const existingBudget = await BudgetModel.findOne({
+    _id: budgetId,
+    workspaceId,
+  }).lean();
+
+  if (!existingBudget) {
+    throw new BudgetServiceError(
+      "El presupuesto no existe.",
+      404
+    );
+  }
+
+  // Los documentos antiguos sin source se consideran manuales.
+  if (existingBudget.source === "loan_schedule") {
+    throw new BudgetServiceError(
+      "Este presupuesto es administrado automáticamente por el cronograma del préstamo.",
+      409
+    );
+  }
+
   const update: Record<string, unknown> = {};
 
   if (amountMinor !== undefined) {
@@ -267,10 +309,12 @@ export async function updateBudget(input: UpdateBudgetInput) {
     update.status = status;
   }
 
+  // Evita modificarlo si se convirtió en automático después de la lectura.
   const budget = await BudgetModel.findOneAndUpdate(
     {
       _id: budgetId,
       workspaceId,
+      source: { $ne: "loan_schedule" },
     },
     {
       $set: update,
@@ -283,8 +327,8 @@ export async function updateBudget(input: UpdateBudgetInput) {
 
   if (!budget) {
     throw new BudgetServiceError(
-      "El presupuesto no existe.",
-      404
+      "El presupuesto cambió y ya no puede modificarse manualmente.",
+      409
     );
   }
 
@@ -327,7 +371,7 @@ export async function getBudgetExecutions(
       ? { status: { $in: ["active", "archived"] } }
       : { status: "active" }),
   })
-    .populate("categoryId", "name icon color parentId type")
+    .populate("categoryId", "name icon color parentId type key")
     .sort({ createdAt: 1 })
     .lean();
 
@@ -360,16 +404,6 @@ export async function getBudgetExecutions(
 
     children.push(category._id.toString());
     categoriesByParent.set(key, children);
-  }
-
-  for (const category of categories) {
-    if (!category.parentId) continue;
-
-    const parentId = category.parentId.toString();
-    const children = categoriesByParent.get(parentId) ?? [];
-
-    children.push(category._id.toString());
-    categoriesByParent.set(parentId, children);
   }
 
   // Calcular el rango horario individual de cada presupuesto.
@@ -495,10 +529,11 @@ export async function getBudgetExecutions(
               ],
             },
 
-            // Ingresos normales.
+            // Ingresos normales y cuotas recibidas de préstamos.
+            // debt_payment se contabiliza una sola vez por el importe total.
             {
               $cond: [
-                { $eq: ["$type", "income"] },
+                { $in: ["$type", ["income", "debt_payment"]] },
                 {
                   $cond: [
                     {
@@ -541,6 +576,7 @@ export async function getBudgetExecutions(
               ],
             },
 
+
             // Comisiones de transferencias.
             {
               $cond: [
@@ -561,38 +597,6 @@ export async function getBudgetExecutions(
               ],
             },
 
-            // Intereses y otros cargos de préstamos por cobrar.
-            // Los préstamos por pagar ya contabilizan la cuota completa
-            // mediante categoryId + amountMinor en el bloque de gastos.
-            {
-              $cond: [
-                { $eq: ["$type", "debt_payment"] },
-                {
-                  $map: {
-                    input: {
-                      $filter: {
-                        input: { $ifNull: ["$accountingEntries", []] },
-                        as: "entry",
-                        cond: {
-                          $and: [
-                            { $eq: ["$$entry.type", "income"] },
-                            { $gt: ["$$entry.amountMinor", 0] },
-                            { $ne: ["$$entry.categoryId", null] },
-                          ],
-                        },
-                      },
-                    },
-                    as: "entry",
-                    in: {
-                      categoryId: "$$entry.categoryId",
-                      currency: "$currency",
-                      amountMinor: "$$entry.amountMinor",
-                    },
-                  },
-                },
-                [],
-              ],
-            },
           ],
         },
       },
@@ -616,6 +620,112 @@ export async function getBudgetExecutions(
       },
     },
   ]);
+
+  // Calcular el saldo pendiente de cuotas de préstamos por pagar y por cobrar.
+  // Solo se consideran préstamos activos y la versión vigente del cronograma.
+  const loanBudgetDefinitions = [
+    {
+      key: "financial_obligations",
+      categoryType: "expense",
+      loanType: "payable",
+    },
+    {
+      key: "loans_receivable",
+      categoryType: "income",
+      loanType: "receivable",
+    },
+  ] as const;
+
+  const scheduledByBudget = new Map<string, number>();
+
+  for (const definition of loanBudgetDefinitions) {
+    const targetBudgets = budgets.filter(
+      (budget) =>
+        budget.categoryId.type === definition.categoryType &&
+        !budget.categoryId.parentId &&
+        budget.categoryId.key === definition.key
+    );
+
+    if (targetBudgets.length === 0) continue;
+
+    const loans = await LoanModel.find({
+      workspaceId: new mongoose.Types.ObjectId(workspaceId),
+      type: definition.loanType,
+      status: "active",
+    })
+      .select("_id currency currentScheduleVersion")
+      .lean();
+
+    if (loans.length === 0) continue;
+
+    const loanIds = loans.map((loan) => loan._id);
+
+    const schedules = await LoanScheduleModel.find({
+      workspaceId: new mongoose.Types.ObjectId(workspaceId),
+      loanId: { $in: loanIds },
+      status: { $in: ["pending", "partial"] },
+      dueDate: {
+        $gte: minStart,
+        $lt: maxEnd,
+      },
+    })
+      .select(
+        "loanId scheduleVersion dueDate principalMinor interestMinor otherChargesMinor principalPaidMinor interestPaidMinor otherChargesPaidMinor"
+      )
+      .lean();
+
+    const loansById = new Map(
+      loans.map((loan) => [loan._id.toString(), loan])
+    );
+
+    for (const budget of targetBudgets) {
+      const budgetId = budget._id.toString();
+      const range = ranges.get(budgetId)!;
+
+      const scheduledMinor = schedules.reduce((total, schedule) => {
+        const loan = loansById.get(schedule.loanId.toString());
+
+        if (
+          !loan ||
+          schedule.scheduleVersion !== loan.currentScheduleVersion ||
+          schedule.dueDate < range.start ||
+          schedule.dueDate >= range.end ||
+          loan.currency !== budget.currency
+        ) {
+          return total;
+        }
+
+        const pendingPrincipal = Math.max(
+          0,
+          schedule.principalMinor - (schedule.principalPaidMinor ?? 0)
+        );
+
+        const pendingInterest = Math.max(
+          0,
+          schedule.interestMinor - (schedule.interestPaidMinor ?? 0)
+        );
+
+        const pendingCharges = Math.max(
+          0,
+          schedule.otherChargesMinor - (schedule.otherChargesPaidMinor ?? 0)
+        );
+
+        const nextTotal =
+          total +
+          pendingPrincipal +
+          pendingInterest +
+          pendingCharges;
+
+        assertSafeInteger(
+          nextTotal,
+          `cuotas pendientes del presupuesto ${budgetId}`
+        );
+        return nextTotal;
+      }, 0);
+
+      scheduledByBudget.set(budgetId, scheduledMinor);
+    }
+  }
 
   return budgets.map((budget) => {
     const budgetId = budget._id.toString();
@@ -644,10 +754,28 @@ export async function getBudgetExecutions(
         return total;
       }
 
-      return total + execution.executedMinor;
+      const nextTotal = total + execution.executedMinor;
+      assertSafeInteger(
+        nextTotal,
+        `ejecución del presupuesto ${budgetId}`
+      );
+      return nextTotal;
     }, 0);
 
-    const remainingMinor = budget.amountMinor - executedMinor;
+    const scheduledMinor =
+      scheduledByBudget.get(budgetId) ?? 0;
+
+    const committedMinor = executedMinor + scheduledMinor;
+    assertSafeInteger(
+      committedMinor,
+      `importe comprometido del presupuesto ${budgetId}`
+    );
+
+    const remainingMinor = budget.amountMinor - committedMinor;
+    assertSafeInteger(
+      remainingMinor,
+      `saldo del presupuesto ${budgetId}`
+    );
 
     return {
       budgetId,
@@ -655,8 +783,12 @@ export async function getBudgetExecutions(
       categoryType,
       period: budget.period,
       amountMinor: budget.amountMinor,
+      source: budget.source ?? "manual",
       executedMinor,
+      scheduledMinor,
       remainingMinor,
+      // El porcentaje representa únicamente la ejecución real.
+      // Las cuotas pendientes se muestran por separado como programadas.
       percentage: Number(
         ((executedMinor / budget.amountMinor) * 100).toFixed(2)
       ),

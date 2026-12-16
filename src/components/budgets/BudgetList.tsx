@@ -70,6 +70,8 @@ interface CurrencyTotals {
   expenseBudgeted: number;
   incomeExecuted: number;
   expenseExecuted: number;
+  incomeScheduled: number;
+  expenseScheduled: number;
   available: number;
 }
 
@@ -123,9 +125,15 @@ export default function BudgetList() {
   const timezone =
     activeWorkspace?.settings.timezone ?? "America/Bogota";
 
-  const [period, setPeriod] = useState(() =>
-    getCurrentPeriod(timezone)
-  );
+  const [periodSelection, setPeriodSelection] = useState(() => ({
+    workspaceId: workspaceId ?? "",
+    value: getCurrentPeriod(timezone),
+  }));
+
+  const period =
+    periodSelection.workspaceId === (workspaceId ?? "")
+      ? periodSelection.value
+      : getCurrentPeriod(timezone);
 
   const [budgets, setBudgets] = useState<BudgetExecution[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -305,6 +313,8 @@ export default function BudgetList() {
           expenseBudgeted: 0,
           incomeExecuted: 0,
           expenseExecuted: 0,
+          incomeScheduled: 0,
+          expenseScheduled: 0,
           available: 0,
         };
         totals.set(currency, item);
@@ -321,9 +331,11 @@ export default function BudgetList() {
       if (budget.categoryType === "income") {
         item.incomeBudgeted += budget.amountMinor;
         item.incomeExecuted += budget.executedMinor;
+        item.incomeScheduled += budget.scheduledMinor ?? 0;
       } else {
         item.expenseBudgeted += budget.amountMinor;
         item.expenseExecuted += budget.executedMinor;
+        item.expenseScheduled += budget.scheduledMinor ?? 0;
       }
     });
 
@@ -646,7 +658,12 @@ export default function BudgetList() {
           className={styles.periodInput}
           type="month"
           value={period}
-          onChange={(event) => setPeriod(event.target.value)}
+          onChange={(event) =>
+            setPeriodSelection({
+              workspaceId: workspaceId ?? "",
+              value: event.target.value,
+            })
+          }
           aria-label="Seleccionar periodo"
         />
       </div>
@@ -676,76 +693,83 @@ export default function BudgetList() {
           </div>
         ) : (
           <div className={styles.summaryGrid}>
-            {summaryByCurrency.map((item) => (
-              <article className={styles.summaryCurrency} key={item.currency}>
-                <h3>{item.currency}</h3>
+            {summaryByCurrency.map((item) => {
+              const projectedBalance =
+                item.incomeBudgeted - item.expenseBudgeted;
+              const executedBalance =
+                item.incomeExecuted - item.expenseExecuted;
 
-                <div className={styles.summaryMetrics}>
-                  <div className={styles.summaryMetric}>
-                    <span>Ingresos presupuestados</span>
-                    <strong className={styles.positive}>
-                      {formatCurrency(item.incomeBudgeted, item.currency)}
-                    </strong>
-                  </div>
+              return (
+                <article className={styles.summaryCurrency} key={item.currency}>
+                  <h3>{item.currency}</h3>
 
-                  <div className={styles.summaryMetric}>
-                    <span>Gastos presupuestados</span>
-                    <strong>
-                      {formatCurrency(item.expenseBudgeted, item.currency)}
-                    </strong>
-                  </div>
+                  <section className={styles.summaryGroup}>
+                    <h4>Planificación del periodo</h4>
+                    <div className={styles.summaryMetrics}>
+                      <div className={styles.summaryMetric}>
+                        <span>Ingresos planificados</span>
+                        <strong className={styles.positive}>
+                          {formatCurrency(item.incomeBudgeted, item.currency)}
+                        </strong>
+                      </div>
 
-                  <div className={styles.summaryMetric}>
-                    <span>Saldo proyectado</span>
-                    <strong className={
-                      item.incomeBudgeted - item.expenseBudgeted < 0
-                        ? styles.negative
-                        : styles.positive
-                    }>
-                      {formatCurrency(
-                        item.incomeBudgeted - item.expenseBudgeted,
-                        item.currency
-                      )}
-                    </strong>
-                  </div>
+                      <div className={styles.summaryMetric}>
+                        <span>Gastos planificados</span>
+                        <strong>
+                          {formatCurrency(item.expenseBudgeted, item.currency)}
+                        </strong>
+                      </div>
+                    </div>
 
-                  <div className={styles.summaryMetric}>
-                    <span>Ingresos ejecutados</span>
-                    <strong className={styles.positive}>
-                      {formatCurrency(item.incomeExecuted, item.currency)}
-                    </strong>
-                  </div>
+                    <div className={`${styles.summaryHighlight} ${
+                      projectedBalance < 0 ? styles.negativeHighlight : ""
+                    }`}>
+                      <span>Resultado proyectado</span>
+                      <strong className={
+                        projectedBalance < 0 ? styles.negative : styles.positive
+                      }>
+                        {formatCurrency(projectedBalance, item.currency)}
+                      </strong>
+                    </div>
+                  </section>
 
-                  <div className={styles.summaryMetric}>
-                    <span>Gastos ejecutados</span>
-                    <strong>
-                      {formatCurrency(item.expenseExecuted, item.currency)}
-                    </strong>
-                  </div>
+                  <section className={styles.summaryGroup}>
+                    <h4>Movimientos realizados</h4>
+                    <div className={styles.summaryMetrics}>
+                      <div className={styles.summaryMetric}>
+                        <span>Ingresos recibidos</span>
+                        <strong className={styles.positive}>
+                          {formatCurrency(item.incomeExecuted, item.currency)}
+                        </strong>
+                      </div>
 
-                  <div className={styles.summaryMetric}>
-                    <span>Saldo ejecutado</span>
-                    <strong className={
-                      item.incomeExecuted - item.expenseExecuted < 0
-                        ? styles.negative
-                        : styles.positive
-                    }>
-                      {formatCurrency(
-                        item.incomeExecuted - item.expenseExecuted,
-                        item.currency
-                      )}
-                    </strong>
-                  </div>
+                      <div className={styles.summaryMetric}>
+                        <span>Gastos pagados</span>
+                        <strong>
+                          {formatCurrency(item.expenseExecuted, item.currency)}
+                        </strong>
+                      </div>
+                    </div>
 
-                  <div className={`${styles.summaryMetric} ${styles.availableMetric}`}>
-                    <span>Dinero disponible actual</span>
+                    <div className={styles.summaryInlineBalance}>
+                      <span>Balance ejecutado</span>
+                      <strong className={
+                        executedBalance < 0 ? styles.negative : styles.positive
+                      }>
+                        {formatCurrency(executedBalance, item.currency)}
+                      </strong>
+                    </div>
+                  </section>
+
+                  <section className={styles.summaryLiquidity}>
+                    <span>Dinero disponible ahora</span>
                     <strong>
                       {formatCurrency(item.available, item.currency)}
                     </strong>
-                  </div>
-                </div>
-              </article>
-            ))}
+                  </section>
+                </article>
+              );
+            })}
           </div>
         )}
 
@@ -898,7 +922,7 @@ export default function BudgetList() {
 
                 <div className={styles.amountSection}>
                   <span className={styles.amountLabel}>
-                    {isIncome ? "Ingresado" : "Gastado"}
+                    {isIncome ? "Ingresado" : "Ejecutado"}
                   </span>
 
                   <strong className={styles.spentAmount}>
@@ -915,6 +939,16 @@ export default function BudgetList() {
                       execution.currency
                     )}
                   </span>
+
+                  {execution.scheduledMinor > 0 && (
+                    <span className={styles.scheduledAmount}>
+                      {isIncome ? "Por cobrar: " : "Programado: "}
+                      {formatCurrency(
+                        execution.scheduledMinor,
+                        execution.currency
+                      )}
+                    </span>
+                  )}
                 </div>
 
                 <div
@@ -942,7 +976,7 @@ export default function BudgetList() {
                   <div>
                     <span className={styles.footerLabel}>
                       <TrendingUp size={15} />
-                      Ejecución
+                      {isIncome ? "Progreso del objetivo" : "Consumo ejecutado"}
                     </span>
 
                     <strong>
@@ -958,7 +992,7 @@ export default function BudgetList() {
                           : "Por alcanzar"
                         : isExceeded
                           ? "Exceso"
-                          : "Disponible"}
+                          : "Disponible del presupuesto"}
                     </span>
 
                     <strong
@@ -1054,7 +1088,6 @@ export default function BudgetList() {
         >
           <BudgetForm
             categories={categories}
-            budgets={budgets}
             period={period}
             defaultCurrency={activeWorkspace.defaultCurrency}
             initialValues={
@@ -1164,7 +1197,6 @@ export default function BudgetList() {
         >
           <BudgetForm
             categories={categories}
-            budgets={budgets}
             period={editingBudget.period}
             defaultCurrency={editingBudget.currency}
             budget={editingBudget}

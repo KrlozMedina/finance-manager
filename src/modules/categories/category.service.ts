@@ -40,7 +40,7 @@ export async function getCategories({
 
   const categories = await CategoryModel.find(filter)
     .select(
-      "_id name type parentId icon color status createdAt updatedAt"
+      "_id key name type parentId icon color status createdAt updatedAt"
     )
     .sort({ name: 1 })
     .lean();
@@ -49,6 +49,7 @@ export async function getCategories({
 
   type CategoryNode = {
     id: string;
+    key: string | null;
     name: string;
     type: "income" | "expense";
     icon: string;
@@ -67,6 +68,7 @@ export async function getCategories({
 
     categoryMap.set(id, {
       id,
+      key: category.key ?? null,
       name: category.name,
       type: category.type,
       icon: category.icon,

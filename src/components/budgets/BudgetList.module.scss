@@ -172,12 +172,28 @@
   overflow-wrap: anywhere;
 }
 
+
 .progressTrack {
   width: 100%;
   height: 0.55rem;
   overflow: hidden;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-full, 999px);
-  background: var(--color-border);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.scheduledAmount {
+  display: block;
+  margin-top: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-sm, 0.35rem);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .progressBar {
@@ -420,6 +436,94 @@
   h3 {
     margin: 0 0 0.85rem;
     font-size: 1rem;
+  }
+}
+
+.summaryGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+
+  & + & {
+    margin-top: 1.15rem;
+    padding-top: 1.15rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  h4 {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+  }
+}
+
+
+.summaryHighlight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+
+  span {
+    color: var(--color-text-secondary);
+    font-size: 0.82rem;
+  }
+
+  strong {
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+}
+
+.negativeHighlight {
+  border-color: var(--color-error-600, #dc2626);
+  background: var(--color-surface);
+}
+
+.summaryInlineBalance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed var(--color-border);
+
+  span {
+    color: var(--color-text-secondary);
+    font-size: 0.82rem;
+  }
+
+  strong {
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+}
+
+.summaryLiquidity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+
+  span {
+    color: var(--color-text-secondary);
+    font-size: 0.82rem;
+  }
+
+  strong {
+    font-size: 1.35rem;
+    overflow-wrap: anywhere;
   }
 }
 
