@@ -27,6 +27,7 @@ Finance Manager permite organizar cuentas, registrar ingresos y gastos, controla
 - Registro de ingresos, gastos, transferencias y movimientos de tarjetas de crédito.
 - Categorías, subcategorías y distribución de movimientos entre categorías.
 - Registro de movimientos pendientes y confirmación posterior.
+- Reversión de movimientos financieros confirmados mediante registros compensatorios, conservando el historial original.
 - Libro mayor (*ledger*) como fuente de verdad de los saldos.
 - Soporte para cuentas en distintas monedas y tasas de cambio manuales.
 - Resúmenes financieros y consulta del historial de movimientos.
@@ -35,8 +36,11 @@ Finance Manager permite organizar cuentas, registrar ingresos y gastos, controla
 
 - Creación de presupuestos mensuales asociados a categorías de ingresos o gastos.
 - Consulta de ejecución presupuestaria por periodo, categoría y moneda.
-- Seguimiento de importes presupuestados, ejecutados, disponibles y excedidos.
-- Edición, archivo y reactivación de presupuestos.
+- Seguimiento separado de importes ejecutados y compromisos programados, además del saldo disponible o excedido.
+- Presupuestos automáticos asociados a los cronogramas de préstamos por pagar y por cobrar.
+- Sincronización de los compromisos presupuestarios cuando se crean, modifican o cancelan préstamos.
+- Protección de los presupuestos administrados automáticamente frente a modificaciones manuales.
+- Edición, archivo y reactivación de presupuestos manuales.
 - Duplicación de presupuestos existentes para reutilizar su configuración en otro periodo.
 - Generación de presupuestos recurrentes para varios meses, con vista previa de periodos y detección de registros existentes antes de confirmar.
 - Prevención de duplicados mediante validaciones de aplicación y restricciones de base de datos.
@@ -46,11 +50,12 @@ Finance Manager permite organizar cuentas, registrar ingresos y gastos, controla
 
 - Registro de préstamos recibidos y préstamos otorgados.
 - Administración de capital, tasas de interés, fechas y condiciones del préstamo.
-- Generación de cronogramas de amortización.
-- Consulta de cuotas, vencimientos y saldos pendientes.
-- Registro de pagos con distribución entre capital, intereses y otros conceptos.
+- Generación de cronogramas de amortización mediante cuota fija (método francés) o capital variable.
+- Consulta de cuotas, vencimientos, importes pagados y saldos pendientes.
+- Registro de pagos con distribución entre capital, intereses y otros cargos.
+- Configuración de otros cargos contractuales por cuota, tanto al crear como al editar un préstamo.
+- Actualización de cargos contractuales en cuotas pendientes o parcialmente pagadas, conservando los importes ya pagados y el historial.
 - Registro de abonos extraordinarios a capital.
-- Actualización de información descriptiva de los préstamos.
 - Cancelación de préstamos elegibles mediante movimientos contables de reversión, conservando el historial original.
 - Integración con cuentas, transacciones y libro mayor para mantener la consistencia de los saldos.
 
