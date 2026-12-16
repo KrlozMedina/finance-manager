@@ -6,8 +6,10 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 
 import styles from "./Select.module.scss";
 
@@ -53,30 +55,73 @@ export default function Select({
   const messageId = `${selectId}-message`;
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listboxRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-
-  const selectedOption = options.find((option) => option.value === value);
-  const enabledOptions = options
-    .map((option, index) => ({ option, index }))
-    .filter(({ option }) => !option.disabled);
+  const [listboxStyle, setListboxStyle] = useState<CSSProperties>({});
 
   useEffect(() => {
+    if (!open || disabled) return;
+
+    function updateListboxPosition() {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+
+      const rect = trigger.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const gap = 6;
+      const edgePadding = 8;
+      const spaceBelow = viewportHeight - rect.bottom - gap - edgePadding;
+      const spaceAbove = rect.top - gap - edgePadding;
+      const shouldOpenUp =
+        spaceBelow < Math.min(220, spaceAbove) && spaceAbove > spaceBelow;
+      const availableSpace = shouldOpenUp ? spaceAbove : spaceBelow;
+      const maxHeight = Math.max(96, Math.min(260, availableSpace));
+
+      setListboxStyle({
+        position: "fixed",
+        left: rect.left,
+        width: rect.width,
+        maxHeight,
+        ...(shouldOpenUp
+          ? { bottom: viewportHeight - rect.top + gap }
+          : { top: rect.bottom + gap }),
+      });
+    }
+
+    updateListboxPosition();
+
+    window.addEventListener("resize", updateListboxPosition);
+    window.addEventListener("scroll", updateListboxPosition, true);
+
+    return () => {
+      window.removeEventListener("resize", updateListboxPosition);
+      window.removeEventListener("scroll", updateListboxPosition, true);
+    };
+  }, [open, disabled, options.length]);
+
+  useEffect(() => {
+    if (!open) return;
+
     function handleOutsideClick(event: PointerEvent) {
+      const target = event.target as Node;
       if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
+        !containerRef.current?.contains(target) &&
+        !listboxRef.current?.contains(target)
       ) {
         setOpen(false);
       }
     }
 
     document.addEventListener("pointerdown", handleOutsideClick);
+    return () => document.removeEventListener("pointerdown", handleOutsideClick);
+  }, [open]);
 
-    return () => {
-      document.removeEventListener("pointerdown", handleOutsideClick);
-    };
-  }, []);
+  const selectedOption = options.find((option) => option.value === value);
+  const enabledOptions = options
+    .map((option, index) => ({ option, index }))
+    .filter(({ option }) => !option.disabled);
 
   function selectOption(option: SelectOption) {
     if (option.disabled) return;
@@ -163,11 +208,13 @@ export default function Select({
       <input type="hidden" name={name} value={value} />
 
       <button
+        ref={triggerRef}
         id={selectId}
         type="button"
         className={`${styles.trigger} ${error ? styles.invalid : ""}`}
         disabled={disabled}
         aria-haspopup="listbox"
+        aria-controls={listId}
         aria-expanded={open}
         aria-labelledby={label ? `${selectId}-label` : undefined}
         aria-describedby={error || helperText ? messageId : undefined}
@@ -190,34 +237,38 @@ export default function Select({
         </span>
       </button>
 
-      {open && !disabled && (
-        <ul
-          id={listId}
-          className={styles.listbox}
-          role="listbox"
-          aria-labelledby={label ? `${selectId}-label` : undefined}
-        >
-          {options.map((option, index) => (
-            <li
-              key={option.value}
-              id={`${listId}-${index}`}
-              role="option"
-              aria-selected={option.value === value}
-              aria-disabled={option.disabled || undefined}
-              className={[
-                styles.option,
-                option.value === value ? styles.selected : "",
-                activeIndex === index ? styles.active : "",
-                option.disabled ? styles.optionDisabled : "",
-              ].filter(Boolean).join(" ")}
-              onMouseEnter={() => setActiveIndex(index)}
-              onClick={() => selectOption(option)}
-            >
-              {option.label}
-            </li>
-          ))}
-        </ul>
-      )}
+      {open && !disabled &&
+        createPortal(
+          <ul
+            ref={listboxRef}
+            id={listId}
+            className={styles.listbox}
+            style={listboxStyle}
+            role="listbox"
+            aria-labelledby={label ? `${selectId}-label` : undefined}
+          >
+            {options.map((option, index) => (
+              <li
+                key={option.value}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={option.value === value}
+                aria-disabled={option.disabled || undefined}
+                className={[
+                  styles.option,
+                  option.value === value ? styles.selected : "",
+                  activeIndex === index ? styles.active : "",
+                  option.disabled ? styles.optionDisabled : "",
+                ].filter(Boolean).join(" ")}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => selectOption(option)}
+              >
+                {option.label}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
 
       {(error || helperText) && (
         <span

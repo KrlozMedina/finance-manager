@@ -73,11 +73,8 @@
 }
 
 .listbox {
-  position: absolute;
-  z-index: 100;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 100%;
+  position: fixed;
+  z-index: 10000;
   max-height: 260px;
   margin: 0;
   padding: 6px;
