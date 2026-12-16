@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.3.0](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.2.0...finance-manager-v0.3.0) (2026-12-16)
+
+
+### Features
+
+* **api:** improve loan and payment endpoints ([20fd9d5](https://github.com/KrlozMedina/finance-manager/commit/20fd9d58f24246eb8cfcae3668976fc65cef14d0))
+* **budgets:** add recurring budget generation ([7c3cd4b](https://github.com/KrlozMedina/finance-manager/commit/7c3cd4bf0eb431650744ef0549218f0b9f56ddbf))
+* **budgets:** implement budget management ([3c94910](https://github.com/KrlozMedina/finance-manager/commit/3c9491000396b7eeeaf1b8973655bb00f7f4f4da))
+* **budgets:** improve budget management ([4584a03](https://github.com/KrlozMedina/finance-manager/commit/4584a033fc964fb9e4ca29477f3b4d7bf7548084))
+* **categories:** complete category management ([08a8648](https://github.com/KrlozMedina/finance-manager/commit/08a8648dfabb4bf1ac3134b61d5a3ebcb9cd983c))
+* improve dashboard and refactor transaction services ([a7476b5](https://github.com/KrlozMedina/finance-manager/commit/a7476b51969883f1fb19303f916812b72e5305e6))
+* **loans:** categorize repayments as financial obligations ([b59b8f0](https://github.com/KrlozMedina/finance-manager/commit/b59b8f08506747795886a369ca7162ebce2c11c6))
+* **loans:** completar gestión de préstamos ([7c443df](https://github.com/KrlozMedina/finance-manager/commit/7c443dfb569da34d57c118c0bd6d63a49fe31e56))
+* **loans:** implement loan management and repayment schedules ([ee98133](https://github.com/KrlozMedina/finance-manager/commit/ee98133bb2bf90f85f0fabb37360d850afb31bb1))
+* **loans:** support additional charges and budget synchronization ([493cd15](https://github.com/KrlozMedina/finance-manager/commit/493cd15bd4f635b587e82c1954d258c8648c51b6))
+* standardize UI components and responsive forms ([bc8311a](https://github.com/KrlozMedina/finance-manager/commit/bc8311af9d1f84e1f1cfeb3f6ea39ec27acc87cb))
+* **transactions:** implement financial transaction reversal ([4818b47](https://github.com/KrlozMedina/finance-manager/commit/4818b47e0c28631f97e98502ec1a32d4c70898ac))
+* **ui:** improve loan and payment forms ([d2a5c53](https://github.com/KrlozMedina/finance-manager/commit/d2a5c5312c676a0f4f734481e5e6ff5308a1af81))
+
+
+### Bug Fixes
+
+* **accounts:** initialize database connection before queries ([986fdf2](https://github.com/KrlozMedina/finance-manager/commit/986fdf2413b1b015846ecf3ae83906c379c43f0d))
+* correct account decimals, currency selector and workspace invitations ([b275381](https://github.com/KrlozMedina/finance-manager/commit/b2753813babc27ffc32777d71d6de1ce27d3cd24))
+* release account and workspace corrections ([33de621](https://github.com/KrlozMedina/finance-manager/commit/33de62125c5fa8f72f44c2ab0481e51609620027))
+* **release:** separate development and production manifests ([e403a8c](https://github.com/KrlozMedina/finance-manager/commit/e403a8ce287e90a2700d758cc607a3f4991b614a))
+* **transactions:** normalize dates to Bogota timezone ([6c0ea86](https://github.com/KrlozMedina/finance-manager/commit/6c0ea86906e9bc64f43fd830b983936bd734de29))
+* **ui:** align component styles with theme tokens ([7b3b85b](https://github.com/KrlozMedina/finance-manager/commit/7b3b85b2f69e57a660e908f884fed3699818b181))
+* **ui:** improve responsive layouts and workspace selectors ([09d34a8](https://github.com/KrlozMedina/finance-manager/commit/09d34a8461a0f85bec2dcb0eb1170b7dc99b7d25))
+
 ## [0.3.0-beta.7](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.6...finance-manager-v0.3.0-beta.7) (2026-12-16)
 ## [0.2.0](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.6...finance-manager-v0.2.0) (2026-12-16)
 
