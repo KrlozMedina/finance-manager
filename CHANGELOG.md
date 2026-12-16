@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta.6](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.5...finance-manager-v0.3.0-beta.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* **ui:** improve responsive layouts and workspace selectors ([09d34a8](https://github.com/KrlozMedina/finance-manager/commit/09d34a8461a0f85bec2dcb0eb1170b7dc99b7d25))
+
 ## [0.3.0-beta.5](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.4...finance-manager-v0.3.0-beta.5) (2026-12-16)
 
 
