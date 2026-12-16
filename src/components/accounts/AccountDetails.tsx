@@ -11,6 +11,7 @@ import TransactionForm, { type EditableTransactionInput } from "@/components/tra
 import CardRefundForm, { type RefundablePurchase } from "@/components/transactions/CardRefundForm";
 import { useWorkspace } from "@/contexts/WorkspaceProvider";
 import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select";
 import LoanForm from "@/components/loans/LoanForm";
 import LoanPaymentForm from "@/components/loans/LoanPaymentForm";
 
@@ -32,6 +33,7 @@ interface Loan {
   origin: "new_disbursement" | "existing_balance";
   principalMinor: number;
   outstandingPrincipalMinor: number;
+  otherChargesMinor: number;
   currency: string;
   interestRate: string;
   amortizationMethod: "french" | "variable_principal";
@@ -760,50 +762,48 @@ export default function AccountDetails() {
             </div>
 
             <div className={styles.selectorField}>
-              <label htmlFor="payment-loan-select">Préstamo</label>
-              <select
+              <Select
                 id="payment-loan-select"
+                label="Préstamo"
                 value={paymentSelectorLoanId}
-                onChange={(event) => void handlePaymentLoanChange(event.target.value)}
+                onChange={(value) => void handlePaymentLoanChange(value)}
                 disabled={loadingPaymentSchedules}
-              >
-                <option value="">Selecciona un préstamo</option>
-                {loans
+                placeholder="Selecciona un préstamo"
+                options={loans
                   .filter((loan) => loan.status === "active")
-                  .map((loan) => (
-                    <option key={loan.id} value={loan.id}>
-                      {loan.name} · {loan.counterparty}
-                    </option>
-                  ))}
-              </select>
+                  .map((loan) => ({
+                    value: loan.id,
+                    label: `${loan.name} · ${loan.counterparty}`,
+                  }))}
+              />
             </div>
 
             {paymentSelectorLoanId && (
               <div className={styles.selectorField}>
-                <label htmlFor="payment-schedule-select">Cuota</label>
                 {loadingPaymentSchedules ? (
-                  <p className={styles.state}>Cargando cuotas...</p>
+                  <>
+                    <label htmlFor="payment-schedule-select">Cuota</label>
+                    <p className={styles.state}>Cargando cuotas...</p>
+                  </>
                 ) : (
-                  <select
+                  <Select
                     id="payment-schedule-select"
+                    label="Cuota"
                     value={paymentSelectorScheduleId}
-                    onChange={(event) => setPaymentSelectorScheduleId(event.target.value)}
+                    onChange={setPaymentSelectorScheduleId}
                     disabled={!(loanSchedules[paymentSelectorLoanId] ?? []).some(
                       (schedule) => schedule.status === "pending" || schedule.status === "partial"
                     )}
-                  >
-                    <option value="">Selecciona una cuota</option>
-                    {(loanSchedules[paymentSelectorLoanId] ?? [])
+                    placeholder="Selecciona una cuota"
+                    options={(loanSchedules[paymentSelectorLoanId] ?? [])
                       .filter((schedule) =>
                         schedule.status === "pending" || schedule.status === "partial"
                       )
-                      .map((schedule) => (
-                        <option key={schedule.id} value={schedule.id}>
-                          Cuota {schedule.installmentNumber} · {formatDate(schedule.dueDate)} ·{" "}
-                          {SCHEDULE_STATUS_LABELS[schedule.status]}
-                        </option>
-                      ))}
-                  </select>
+                      .map((schedule) => ({
+                        value: schedule.id,
+                        label: `Cuota ${schedule.installmentNumber} · ${formatDate(schedule.dueDate)} · ${SCHEDULE_STATUS_LABELS[schedule.status]}`,
+                      }))}
+                  />
                 )}
               </div>
             )}

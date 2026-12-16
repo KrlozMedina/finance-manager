@@ -4,6 +4,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import Button from "@/components/ui/Button";
+import Input from "@/components/ui/Input";
+import Select from "@/components/ui/Select";
+import Textarea from "@/components/ui/Textarea";
 import {
   formatCurrency,
   fromMinorUnits,
@@ -12,11 +15,8 @@ import {
 } from "@/lib/currency/currency";
 import styles from "./LoanPaymentForm.module.scss";
 
-type LoanType = "payable" | "receivable";
-
 interface Loan {
   id: string;
-  type: LoanType;
   name: string;
   currency: string;
 }
@@ -41,13 +41,6 @@ interface AccountOption {
   balanceMinor: number;
 }
 
-interface CategoryOption {
-  id: string;
-  name: string;
-  type: "income" | "expense";
-  status: "active" | "archived";
-  children: CategoryOption[];
-}
 
 interface Props {
   loan: Loan;
@@ -62,14 +55,6 @@ interface AccountsResponse {
   data?: AccountOption[];
 }
 
-interface CategoriesResponse {
-  success: boolean;
-  message?: string;
-  data?: {
-    income: CategoryOption[];
-    expense: CategoryOption[];
-  };
-}
 
 const PAYMENT_ACCOUNT_TYPES = [
   "bank",
@@ -78,13 +63,18 @@ const PAYMENT_ACCOUNT_TYPES = [
   "digital_wallet",
 ];
 
-function flattenCategories(
-  categories: CategoryOption[]
-): CategoryOption[] {
-  return categories.flatMap((category) => [
-    category,
-    ...flattenCategories(category.children ?? []),
-  ]);
+/**
+ * Los inputs pueden quedar temporalmente vacíos durante la edición.
+ * Se interpretan como cero; los valores inválidos se validan al guardar.
+ */
+function parseMinorUnits(value: string, currency: string): number {
+  if (value.trim() === "") return 0;
+
+  try {
+    return toMinorUnits(value, currency);
+  } catch {
+    return Number.NaN;
+  }
 }
 
 function getBogotaDateTime(): string {
@@ -115,6 +105,33 @@ function toBogotaISOString(value: string): string {
   return new Date(`${value}:00-05:00`).toISOString();
 }
 
+function InfoTip({ id, text }: { id: string; text: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <span className={styles.infoTooltip} data-open={open}>
+      <button
+        type="button"
+        className={styles.infoButton}
+        aria-label="Más información"
+        aria-expanded={open}
+        aria-describedby={id}
+        onClick={() => setOpen((current) => !current)}
+        onBlur={(event) => {
+          if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) {
+            setOpen(false);
+          }
+        }}
+      >
+        i
+      </button>
+      <span className={styles.tooltipContent} id={id} role="tooltip">
+        {text}
+      </span>
+    </span>
+  );
+}
+
 export default function LoanPaymentForm({
   loan,
   schedule,
@@ -127,9 +144,6 @@ export default function LoanPaymentForm({
   );
 
   const factor = 10 ** decimals;
-  const expectedCategoryType =
-    loan.type === "payable" ? "expense" : "income";
-
   const pendingPrincipal =
     schedule.principalMinor - schedule.principalPaidMinor;
   const pendingInterest =
@@ -138,7 +152,6 @@ export default function LoanPaymentForm({
     schedule.otherChargesMinor - schedule.otherChargesPaidMinor;
 
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [categories, setCategories] = useState<CategoryOption[]>([]);
 
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [paymentDateTime, setPaymentDateTime] = useState(getBogotaDateTime);
@@ -152,15 +165,14 @@ export default function LoanPaymentForm({
   const [otherCharges, setOtherCharges] = useState(
     fromMinorUnits(pendingCharges, loan.currency)
   );
+  const [extraCharges, setExtraCharges] = useState("0");
 
-  const [interestCategoryId, setInterestCategoryId] = useState("");
-  const [otherChargesCategoryId, setOtherChargesCategoryId] =
-    useState("");
   const [notes, setNotes] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [showInfoNotice, setShowInfoNotice] = useState(true);
 
   const availableAccounts = useMemo(
     () =>
@@ -172,29 +184,20 @@ export default function LoanPaymentForm({
     [accounts, loan.currency]
   );
 
-  const availableCategories = useMemo(
-    () =>
-      flattenCategories(
-        categories.filter(
-          (category) =>
-            category.type === expectedCategoryType &&
-            category.status === "active"
-        )
-      ).filter((category) => category.status === "active"),
-    [categories, expectedCategoryType]
-  );
 
-  const principalMinor = toMinorUnits(principal, loan.currency);
-  const interestMinor = toMinorUnits(interest, loan.currency);
-  const otherChargesMinor = toMinorUnits(otherCharges, loan.currency);
+  const principalMinor = parseMinorUnits(principal, loan.currency);
+  const interestMinor = parseMinorUnits(interest, loan.currency);
+  const otherChargesMinor = parseMinorUnits(otherCharges, loan.currency);
+  const extraChargesMinor = parseMinorUnits(extraCharges, loan.currency);
 
   const totalMinor =
-    principalMinor + interestMinor + otherChargesMinor;
+    principalMinor + interestMinor + otherChargesMinor + extraChargesMinor;
 
   const hasInvalidAmounts =
     !Number.isSafeInteger(principalMinor) ||
     !Number.isSafeInteger(interestMinor) ||
-    !Number.isSafeInteger(otherChargesMinor);
+    !Number.isSafeInteger(otherChargesMinor) ||
+    !Number.isSafeInteger(extraChargesMinor);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -204,27 +207,17 @@ export default function LoanPaymentForm({
         setLoading(true);
         setError("");
 
-        const [accountsResponse, categoriesResponse] =
-          await Promise.all([
-            fetch("/api/v1/accounts/summary", {
-              credentials: "include",
-              cache: "no-store",
-              signal: controller.signal,
-            }),
-            fetch("/api/v1/categories?includeArchived=false", {
-              credentials: "include",
-              cache: "no-store",
-              signal: controller.signal,
-            }),
-          ]);
+        const accountsResponse = await fetch(
+          "/api/v1/accounts/summary",
+          {
+            credentials: "include",
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
 
-        const [accountsResult, categoriesResult]: [
-          AccountsResponse,
-          CategoriesResponse,
-        ] = await Promise.all([
-          accountsResponse.json(),
-          categoriesResponse.json(),
-        ]);
+        const accountsResult: AccountsResponse =
+          await accountsResponse.json();
 
         if (!accountsResponse.ok || !accountsResult.success) {
           throw new Error(
@@ -233,19 +226,9 @@ export default function LoanPaymentForm({
           );
         }
 
-        if (!categoriesResponse.ok || !categoriesResult.success) {
-          throw new Error(
-            categoriesResult.message ||
-              "No fue posible consultar las categorías."
-          );
-        }
-
         const loadedAccounts = accountsResult.data ?? [];
 
         setAccounts(loadedAccounts);
-        setCategories(
-          categoriesResult.data?.[expectedCategoryType] ?? []
-        );
 
         const firstAvailable = loadedAccounts.find(
           (account) =>
@@ -274,7 +257,7 @@ export default function LoanPaymentForm({
     void loadOptions();
 
     return () => controller.abort();
-  }, [expectedCategoryType, loan.currency]);
+  }, [loan.currency]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -298,6 +281,7 @@ export default function LoanPaymentForm({
       principalMinor < 0 ||
       interestMinor < 0 ||
       otherChargesMinor < 0 ||
+      extraChargesMinor < 0 ||
       totalMinor <= 0
     ) {
       setError("Verifica los importes del pago.");
@@ -313,15 +297,6 @@ export default function LoanPaymentForm({
       return;
     }
 
-    if (interestMinor > 0 && !interestCategoryId) {
-      setError("Selecciona una categoría para los intereses.");
-      return;
-    }
-
-    if (otherChargesMinor > 0 && !otherChargesCategoryId) {
-      setError("Selecciona una categoría para los otros cargos.");
-      return;
-    }
 
     try {
       setSubmitting(true);
@@ -350,13 +325,17 @@ export default function LoanPaymentForm({
                 principalMinor,
                 interestMinor,
                 otherChargesMinor,
-                interestCategoryId:
-                  interestMinor > 0 ? interestCategoryId : null,
-                otherChargesCategoryId:
-                  otherChargesMinor > 0
-                    ? otherChargesCategoryId
-                    : null,
               },
+              ...(extraChargesMinor > 0
+                ? [
+                    {
+                      allocationType: "other_charge",
+                      principalMinor: 0,
+                      interestMinor: 0,
+                      otherChargesMinor: extraChargesMinor,
+                    },
+                  ]
+                : []),
             ],
             notes: notes.trim() || null,
           }),
@@ -399,6 +378,27 @@ export default function LoanPaymentForm({
         </Button>
       </header>
 
+      {showInfoNotice && (
+        <aside className={styles.infoNotice} aria-label="Información sobre los cargos">
+          <span aria-hidden="true">ⓘ</span>
+          <div>
+            <p>
+              <strong>¿Cuál es la diferencia?</strong> Los otros cargos son los
+              valores incluidos en el cronograma del préstamo; los cargos
+              extraordinarios son cobros adicionales que no estaban previstos.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={styles.noticeDismiss}
+            onClick={() => setShowInfoNotice(false)}
+            aria-label="Cerrar aviso informativo"
+          >
+            ×
+          </button>
+        </aside>
+      )}
+
       <section className={styles.summary}>
         <div>
           <span>Vencimiento</span>
@@ -429,54 +429,50 @@ export default function LoanPaymentForm({
       </section>
 
       {loading ? (
-        <p role="status">Cargando cuentas y categorías...</p>
+        <p role="status">Cargando cuentas...</p>
       ) : (
         <>
           <div className={styles.field}>
-            <label htmlFor="loan-payment-account">
-              Cuenta desde donde realizaste el pago
-            </label>
-            <select
+            <Select
               id="loan-payment-account"
+              label="Cuenta desde donde realizaste el pago"
               value={paymentAccountId}
-              onChange={(event) =>
-                setPaymentAccountId(event.target.value)
-              }
-              disabled={submitting}
+              onChange={setPaymentAccountId}
+              disabled={submitting || availableAccounts.length === 0}
               required
-            >
-              <option value="">Selecciona una cuenta</option>
-              {availableAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name} ·{" "}
-                  {formatCurrency(account.balanceMinor, account.currency)}
-                </option>
-              ))}
-            </select>
-            {availableAccounts.length === 0 && (
-              <small>
-                No hay cuentas activas en {loan.currency} disponibles
-                para registrar este pago.
-              </small>
-            )}
+              placeholder="Selecciona una cuenta"
+              options={availableAccounts.map((account) => ({
+                value: account.id,
+                label: `${account.name} · ${formatCurrency(
+                  account.balanceMinor,
+                  account.currency
+                )}`,
+              }))}
+              helperText={
+                availableAccounts.length === 0
+                  ? `No hay cuentas activas en ${loan.currency} disponibles para registrar este pago.`
+                  : undefined
+              }
+            />
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="loan-payment-date">Fecha y hora del pago</label>
-            <input
+            <Input
               id="loan-payment-date"
+              label="Fecha y hora del pago"
               type="datetime-local"
               value={paymentDateTime}
               onChange={(event) => setPaymentDateTime(event.target.value)}
               disabled={submitting}
               required
+              fullWidth
             />
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="loan-payment-principal">Capital</label>
-            <input
+            <Input
               id="loan-payment-principal"
+              label="Capital"
               type="number"
               min="0"
               max={pendingPrincipal / factor}
@@ -485,13 +481,14 @@ export default function LoanPaymentForm({
               onChange={(event) => setPrincipal(event.target.value)}
               disabled={submitting}
               required
+              fullWidth
             />
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="loan-payment-interest">Intereses</label>
-            <input
+            <Input
               id="loan-payment-interest"
+              label="Intereses"
               type="number"
               min="0"
               max={pendingInterest / factor}
@@ -500,36 +497,22 @@ export default function LoanPaymentForm({
               onChange={(event) => setInterest(event.target.value)}
               disabled={submitting}
               required
+              fullWidth
             />
           </div>
 
-          {interestMinor > 0 && (
-            <div className={styles.field}>
-              <label htmlFor="loan-interest-category">
-                Categoría de intereses
-              </label>
-              <select
-                id="loan-interest-category"
-                value={interestCategoryId}
-                onChange={(event) =>
-                  setInterestCategoryId(event.target.value)
-                }
-                disabled={submitting}
-                required
-              >
-                <option value="">Selecciona una categoría</option>
-                {availableCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div className={styles.field}>
-            <label htmlFor="loan-payment-charges">Otros cargos</label>
-            <input
+            <div className={styles.fieldLabel}>
+              <label id="loan-payment-charges-label" htmlFor="loan-payment-charges">
+                Otros cargos
+              </label>
+              <InfoTip
+                id="loan-payment-charges-info"
+                text="Cargos establecidos originalmente en el cronograma del préstamo, como seguros o comisiones contractuales. No puede registrarse más que el saldo pendiente de este concepto."
+              />
+            </div>
+            <Input
               id="loan-payment-charges"
               type="number"
               min="0"
@@ -539,42 +522,49 @@ export default function LoanPaymentForm({
               onChange={(event) => setOtherCharges(event.target.value)}
               disabled={submitting}
               required
+              aria-labelledby="loan-payment-charges-label"
+              fullWidth
             />
           </div>
 
-          {otherChargesMinor > 0 && (
-            <div className={styles.field}>
-              <label htmlFor="loan-charges-category">
-                Categoría de otros cargos
-              </label>
-              <select
-                id="loan-charges-category"
-                value={otherChargesCategoryId}
-                onChange={(event) =>
-                  setOtherChargesCategoryId(event.target.value)
-                }
-                disabled={submitting}
-                required
-              >
-                <option value="">Selecciona una categoría</option>
-                {availableCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div className={styles.field}>
-            <label htmlFor="loan-payment-notes">Notas (opcional)</label>
-            <textarea
+            <div className={styles.fieldLabel}>
+              <label
+                id="loan-payment-extra-charges-label"
+                htmlFor="loan-payment-extra-charges"
+              >
+                Cargos extraordinarios (opcional)
+              </label>
+              <InfoTip
+                id="loan-payment-extra-charges-info"
+                text="Cobros adicionales que no estaban contemplados en el cronograma, como penalizaciones o gastos de cobranza. Se registran por separado y no modifican los cargos pendientes de la cuota."
+              />
+            </div>
+            <Input
+              id="loan-payment-extra-charges"
+              type="number"
+              min="0"
+              step={1 / factor}
+              value={extraCharges}
+              onChange={(event) => setExtraCharges(event.target.value)}
+              disabled={submitting}
+              aria-labelledby="loan-payment-extra-charges-label"
+              fullWidth
+            />
+          </div>
+
+          <div className={styles.field}>
+            <Textarea
               id="loan-payment-notes"
+              label="Notas (opcional)"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               maxLength={1000}
               rows={3}
               disabled={submitting}
+              fullWidth
+              placeholder="Agrega una observación sobre el pago..."
             />
           </div>
 

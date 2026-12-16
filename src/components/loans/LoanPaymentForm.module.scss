@@ -61,27 +61,10 @@
   flex-direction: column;
   gap: 0.4rem;
 
-  label {
+  > label {
     color: var(--color-text);
     font-size: 0.875rem;
     font-weight: 600;
-  }
-
-  input,
-  select,
-  textarea {
-    width: 100%;
-    min-height: 2.75rem;
-    padding: 0.7rem 0.8rem;
-    color: var(--color-text);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: 0.5rem;
-    font: inherit;
-  }
-
-  textarea {
-    resize: vertical;
   }
 
   small {
@@ -139,5 +122,156 @@
     button {
       width: 100%;
     }
+  }
+}
+
+
+/* Información contextual de los conceptos del pago. */
+.infoNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  color: var(--color-text);
+  background: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 0.65rem;
+
+  > svg {
+    flex: 0 0 auto;
+    margin-top: 0.1rem;
+    color: var(--color-primary);
+  }
+
+  p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  strong {
+    color: var(--color-text);
+  }
+}
+
+.fieldLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+}
+
+.infoTooltip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.infoButton {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  padding: 0;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+
+  &:hover,
+  &:focus-visible,
+  &[aria-expanded="true"] {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+    outline: none;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 3px var(--color-focus-ring, transparent);
+  }
+}
+
+.tooltipContent {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 0.55rem);
+  left: 50%;
+  width: min(17rem, calc(100vw - 3rem));
+  padding: 0.7rem 0.8rem;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.55rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 0.25rem);
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease,
+    visibility 150ms ease;
+}
+
+.infoTooltip:hover .tooltipContent,
+.infoTooltip:focus-within .tooltipContent,
+.infoTooltip[data-open="true"] .tooltipContent {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+@media (max-width: 480px) {
+  .tooltipContent {
+    left: 0;
+    transform: translate(0, 0.25rem);
+  }
+
+  .infoTooltip:hover .tooltipContent,
+  .infoTooltip:focus-within .tooltipContent,
+  .infoTooltip[data-open="true"] .tooltipContent {
+    transform: translate(0, 0);
+  }
+}
+
+
+.noticeDismiss {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 0.2rem;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-text);
+  }
+}
+
+.fieldLabel {
+  label {
+    color: var(--color-text);
+    font-size: 0.875rem;
+    font-weight: 600;
   }
 }

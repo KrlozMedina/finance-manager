@@ -3,8 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
-import { formatCurrency, toMinorUnits } from "@/lib/currency/currency";
+import { formatCurrency, fromMinorUnits, toMinorUnits } from "@/lib/currency/currency";
 import Button from "@/components/ui/Button";
+import Input from "@/components/ui/Input";
+import Select from "@/components/ui/Select";
+import Textarea from "@/components/ui/Textarea";
 import {
   generateFrenchAmortizationSchedule,
   generateVariablePrincipalSchedule,
@@ -35,6 +38,7 @@ interface EditableLoan {
   name: string;
   counterparty: string;
   notes?: string | null;
+  otherChargesMinor?: number;
 }
 
 interface LoanFormProps {
@@ -135,6 +139,9 @@ export default function LoanForm({
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [accountsError, setAccountsError] = useState("");
   const [notes, setNotes] = useState(initialLoan?.notes ?? "");
+  const [otherCharges, setOtherCharges] = useState(
+    fromMinorUnits(initialLoan?.otherChargesMinor ?? 0, currency)
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -213,6 +220,15 @@ export default function LoanForm({
     (total, amount) => total + amount,
     0
   );
+
+  const otherChargesMinor = useMemo(() => {
+    if (otherCharges.trim() === "") return 0;
+    try {
+      return toMinorUnits(otherCharges.trim(), currency);
+    } catch {
+      return Number.NaN;
+    }
+  }, [otherCharges, currency]);
 
   const preview = useMemo(() => {
     if (!hasSchedule || principalMinor <= 0) return [];
@@ -294,6 +310,9 @@ export default function LoanForm({
       if (!counterparty.trim()) {
         throw new Error("Indica la persona o entidad relacionada.");
       }
+      if (!Number.isSafeInteger(otherChargesMinor) || otherChargesMinor < 0) {
+        throw new Error("Los otros cargos por cuota deben ser un importe válido igual o mayor que cero.");
+      }
 
       if (!isEditing) {
         if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0) {
@@ -348,6 +367,7 @@ export default function LoanForm({
             name: name.trim(),
             counterparty: counterparty.trim(),
             notes: notes.trim() || null,
+            otherChargesMinor,
           }
         : {
             type: loanType,
@@ -357,6 +377,7 @@ export default function LoanForm({
             accountId,
             ...(origin === "new_disbursement" ? { disbursementAccountId } : {}),
             principalMinor,
+            otherChargesMinor,
             currency,
             interestRate,
             amortizationMethod,
@@ -416,27 +437,27 @@ export default function LoanForm({
           <h3>Información general</h3>
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label htmlFor="loan-name">Nombre del préstamo</label>
-              <input
+              <Input
                 id="loan-name"
+                label="Nombre del préstamo"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Ej. Crédito de vehículo"
                 maxLength={120}
                 required
+                fullWidth
               />
             </div>
             <div className={styles.field}>
-              <label htmlFor="loan-counterparty">
-                {loanType === "payable" ? "Entidad o persona acreedora" : "Persona o entidad deudora"}
-              </label>
-              <input
+              <Input
                 id="loan-counterparty"
+                label={loanType === "payable" ? "Entidad o persona acreedora" : "Persona o entidad deudora"}
                 value={counterparty}
                 onChange={(event) => setCounterparty(event.target.value)}
                 placeholder="Ej. Banco o nombre"
                 maxLength={120}
                 required
+                fullWidth
               />
             </div>
           </div>
@@ -444,15 +465,16 @@ export default function LoanForm({
           {!isEditing && (
           <>
           <div className={styles.field}>
-            <label htmlFor="loan-origin">Origen del préstamo</label>
-            <select
+            <Select
               id="loan-origin"
+              label="Origen del préstamo"
               value={origin}
-              onChange={(event) => setOrigin(event.target.value as LoanOrigin)}
-            >
-              <option value="new_disbursement">Nuevo desembolso</option>
-              <option value="existing_balance">Saldo existente</option>
-            </select>
+              onChange={(value) => setOrigin(value as LoanOrigin)}
+              options={[
+                { value: "new_disbursement", label: "Nuevo desembolso" },
+                { value: "existing_balance", label: "Saldo existente" },
+              ]}
+            />
             <small>
               {origin === "new_disbursement"
                 ? "Se registrará el movimiento del desembolso en el Ledger."
@@ -462,23 +484,19 @@ export default function LoanForm({
 
           {origin === "new_disbursement" && (
             <div className={styles.field}>
-              <label htmlFor="loan-disbursement-account">Cuenta donde recibes o entregas el dinero</label>
-              <select
+              <Select
                 id="loan-disbursement-account"
+                label="Cuenta donde recibes o entregas el dinero"
                 value={disbursementAccountId}
-                onChange={(event) => setDisbursementAccountId(event.target.value)}
+                onChange={setDisbursementAccountId}
                 disabled={loadingAccounts || eligibleAccounts.length === 0}
                 required
-              >
-                <option value="">
-                  {loadingAccounts ? "Cargando cuentas..." : "Selecciona una cuenta"}
-                </option>
-                {eligibleAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name} · {account.currency}
-                  </option>
-                ))}
-              </select>
+                placeholder={loadingAccounts ? "Cargando cuentas..." : "Selecciona una cuenta"}
+                options={eligibleAccounts.map((account) => ({
+                  value: account.id,
+                  label: `${account.name} · ${account.currency}`,
+                }))}
+              />
               {accountsError && <small className={styles.errorText}>{accountsError}</small>}
               {!loadingAccounts && !accountsError && eligibleAccounts.length === 0 && (
                 <small>No hay cuentas activas compatibles con la moneda {currency}.</small>
@@ -495,21 +513,22 @@ export default function LoanForm({
           <h3>Condiciones financieras</h3>
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label htmlFor="loan-principal">Capital inicial ({currency})</label>
-              <input
+              <Input
                 id="loan-principal"
+                label={`Capital inicial (${currency})`}
                 type="text"
                 inputMode="decimal"
                 value={principal}
                 onChange={(event) => setPrincipal(event.target.value)}
                 placeholder="Ej. 15000000"
                 required
+                fullWidth
               />
             </div>
             <div className={styles.field}>
-              <label htmlFor="loan-rate">Tasa efectiva anual (%)</label>
-              <input
+              <Input
                 id="loan-rate"
+                label="Tasa efectiva anual (%)"
                 type="number"
                 min="0"
                 max="999.999"
@@ -517,28 +536,31 @@ export default function LoanForm({
                 value={interestRate}
                 onChange={(event) => setInterestRate(event.target.value)}
                 required
+                fullWidth
               />
             </div>
           </div>
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label htmlFor="loan-start-date">Fecha y hora de inicio</label>
-              <input
+              <Input
                 id="loan-start-date"
+                label="Fecha y hora de inicio"
                 type="datetime-local"
                 value={startDateTime}
                 onChange={(event) => setStartDateTime(event.target.value)}
                 required
+                fullWidth
               />
             </div>
             <div className={styles.field}>
-              <label htmlFor="loan-due-date">Fecha de vencimiento (opcional)</label>
-              <input
+              <Input
                 id="loan-due-date"
+                label="Fecha de vencimiento (opcional)"
                 type="date"
                 min={startDateTime.slice(0, 10) || undefined}
                 value={dueDate}
                 onChange={(event) => setDueDate(event.target.value)}
+                fullWidth
               />
             </div>
           </div>
@@ -551,38 +573,37 @@ export default function LoanForm({
           </div>
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label htmlFor="loan-amortization">Método</label>
-              <select
+              <Select
                 id="loan-amortization"
+                label="Método"
                 value={amortizationMethod}
-                onChange={(event) =>
-                  handleAmortizationMethodChange(
-                    event.target.value as AmortizationMethod
-                  )
+                onChange={(value) =>
+                  handleAmortizationMethodChange(value as AmortizationMethod)
                 }
-              >
-                <option value="french">Cuota fija (francés)</option>
-                <option value="variable_principal">Capital variable</option>
-              </select>
+                options={[
+                  { value: "french", label: "Cuota fija (francés)" },
+                  { value: "variable_principal", label: "Capital variable" },
+                ]}
+              />
             </div>
             <div className={styles.field}>
-              <label htmlFor="loan-frequency">Frecuencia de pago</label>
-              <select
+              <Select
                 id="loan-frequency"
+                label="Frecuencia de pago"
                 value={paymentFrequency}
-                onChange={(event) => setPaymentFrequency(event.target.value as PaymentFrequency)}
-              >
-                {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
+                onChange={(value) => setPaymentFrequency(value as PaymentFrequency)}
+                options={Object.entries(FREQUENCY_LABELS).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+              />
             </div>
           </div>
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label htmlFor="loan-installments">Número de cuotas</label>
-              <input
+              <Input
                 id="loan-installments"
+                label="Número de cuotas"
                 type="number"
                 min="1"
                 max="600"
@@ -590,17 +611,19 @@ export default function LoanForm({
                 value={installmentCount}
                 onChange={(event) => handleInstallmentCountChange(event.target.value)}
                 placeholder="Ej. 24"
+                fullWidth
               />
             </div>
             <div className={styles.field}>
-              <label htmlFor="loan-first-payment">Fecha de primera cuota</label>
-              <input
+              <Input
                 id="loan-first-payment"
+                label="Fecha de primera cuota"
                 type="date"
                 min={startDateTime.slice(0, 10) || undefined}
                 value={firstPaymentDate}
                 onChange={(event) => setFirstPaymentDate(event.target.value)}
                 disabled={!installmentCount}
+                fullWidth
               />
             </div>
           </div>
@@ -614,16 +637,15 @@ export default function LoanForm({
               <div className={styles.paymentGrid}>
                 {principalPayments.map((value, index) => (
                   <div className={styles.field} key={index}>
-                    <label htmlFor={`loan-principal-payment-${index}`}>
-                      Cuota {index + 1} ({currency})
-                    </label>
-                    <input
+                    <Input
                       id={`loan-principal-payment-${index}`}
+                      label={`Cuota ${index + 1} (${currency})`}
                       type="text"
                       inputMode="decimal"
                       value={value}
                       onChange={(event) => updatePrincipalPayment(index, event.target.value)}
                       placeholder="0"
+                      fullWidth
                     />
                   </div>
                 ))}
@@ -651,6 +673,7 @@ export default function LoanForm({
                       <th>Vencimiento</th>
                       <th>Capital</th>
                       <th>Interés</th>
+                      <th>Otros cargos</th>
                       <th>Total</th>
                       <th>Saldo</th>
                     </tr>
@@ -662,7 +685,8 @@ export default function LoanForm({
                         <td>{item.dueDate.toLocaleDateString()}</td>
                         <td>{formatCurrency(item.principalMinor, currency)}</td>
                         <td>{formatCurrency(item.interestMinor, currency)}</td>
-                        <td>{formatCurrency(item.totalPaymentMinor, currency)}</td>
+                        <td>{formatCurrency(otherChargesMinor, currency)}</td>
+                        <td>{formatCurrency(item.totalPaymentMinor + otherChargesMinor, currency)}</td>
                         <td>{formatCurrency(item.balanceAfterMinor, currency)}</td>
                       </tr>
                     ))}
@@ -677,16 +701,39 @@ export default function LoanForm({
         )}
 
         <section className={styles.section}>
+          <h3>Otros cargos por cuota</h3>
+          <div className={styles.field}>
+            <Input
+              id="loan-other-charges"
+              label={`Otros cargos contractuales por cuota (${currency})`}
+              type="text"
+              inputMode="decimal"
+              value={otherCharges}
+              onChange={(event) => setOtherCharges(event.target.value)}
+              placeholder="0"
+              fullWidth
+            />
+            <small>
+              Importe adicional incluido en cada cuota, por ejemplo seguros o comisiones contractuales.
+              {isEditing
+                ? " El cambio se aplicará a las cuotas pendientes y parcialmente pagadas; las cuotas pagadas y los pagos históricos se conservarán."
+                : " Se incluirá en cada cuota del cronograma."}
+            </small>
+          </div>
+        </section>
+
+        <section className={styles.section}>
           <h3>Notas</h3>
           <div className={styles.field}>
-            <label htmlFor="loan-notes">Observaciones (opcional)</label>
-            <textarea
+            <Textarea
               id="loan-notes"
+              label="Observaciones (opcional)"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               maxLength={1000}
               rows={3}
               placeholder="Condiciones adicionales del préstamo..."
+              fullWidth
             />
           </div>
         </section>
