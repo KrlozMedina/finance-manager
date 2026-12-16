@@ -1,5 +1,6 @@
 # Changelog
 
+## [0.3.0-beta.7](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.6...finance-manager-v0.3.0-beta.7) (2026-12-16)
 ## [0.2.0](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.6...finance-manager-v0.2.0) (2026-12-16)
 
 
@@ -41,6 +42,7 @@
 
 ### Bug Fixes
 
+* **release:** separate development and production manifests ([e403a8c](https://github.com/KrlozMedina/finance-manager/commit/e403a8ce287e90a2700d758cc607a3f4991b614a))
 * release account and workspace corrections ([33de621](https://github.com/KrlozMedina/finance-manager/commit/33de62125c5fa8f72f44c2ab0481e51609620027))
 * **transactions:** correct transaction visibility filters ([f4ce70c](https://github.com/KrlozMedina/finance-manager/commit/f4ce70c9164e219204751db861decd641106a35b))
 
