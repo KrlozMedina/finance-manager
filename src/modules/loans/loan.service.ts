@@ -9,11 +9,17 @@ import LoanPaymentModel from "./loan-payment.model";
 
 import { TransactionModel } from "@/modules/transactions/transaction.model";
 import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
+import {
+  ensureFinancialObligationsCategory,
+  ensureLoansReceivableCategory,
+} from "@/modules/categories/category.defaults";
 
 import {
   generateFrenchAmortizationSchedule,
   generateVariablePrincipalSchedule,
 } from "./loan-amortization.service";
+
+import { syncLoanBudgets } from "@/modules/budgets/budget-loan-sync.service";
 
 type LoanType = "payable" | "receivable";
 type LoanOrigin = "new_disbursement" | "existing_balance";
@@ -34,6 +40,7 @@ export interface CreateLoanInput {
   disbursementAccountId?: string | null;
 
   principalMinor: number;
+  otherChargesMinor?: number;
   currency: string;
   interestRate: string;
 
@@ -111,6 +118,14 @@ function assertPositiveSafeInteger(value: number, field: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new LoanServiceError(
       `${field} debe ser un entero seguro mayor que cero.`,
+    );
+  }
+}
+
+function assertNonNegativeSafeInteger(value: number, field: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new LoanServiceError(
+      `${field} debe ser un entero seguro mayor o igual que cero.`,
     );
   }
 }
@@ -235,11 +250,13 @@ export interface UpdateLoanInput {
   name?: string;
   counterparty?: string;
   notes?: string | null;
+  otherChargesMinor?: number;
 }
 
 /**
- * Actualiza únicamente información descriptiva del préstamo.
- * No modifica capital, saldo, tasa, fechas ni cronogramas.
+ * Actualiza datos descriptivos y el cargo contractual por cuota.
+ * Solo modifica cuotas pendientes o parciales de la versión vigente.
+ * Los importes ya pagados y las cuotas pagadas/canceladas permanecen intactos.
  */
 export async function updateLoan(input: UpdateLoanInput): Promise<unknown> {
   const { workspaceId, loanId } = input;
@@ -274,32 +291,92 @@ export async function updateLoan(input: UpdateLoanInput): Promise<unknown> {
     updates.notes = notes || null;
   }
 
-  if (Object.keys(updates).length === 0) {
+  if (input.otherChargesMinor !== undefined) {
+    assertNonNegativeSafeInteger(
+      input.otherChargesMinor,
+      "Los otros cargos por cuota",
+    );
+  }
+
+  if (Object.keys(updates).length === 0 && input.otherChargesMinor === undefined) {
     throw new LoanServiceError("Debes indicar al menos un campo para actualizar.");
   }
 
   await connectDB();
+  const session = await mongoose.startSession();
 
-  const loan = await LoanModel.findOneAndUpdate(
-    {
-      _id: new Types.ObjectId(loanId),
-      workspaceId: new Types.ObjectId(workspaceId),
-      status: "active",
-    },
-    { $set: updates },
-    { new: true, runValidators: true },
-  );
+  try {
+    let updatedLoan: unknown = null;
 
-  if (!loan) {
-    throw new LoanServiceError(
-      "No se encontró el préstamo activo en este espacio de trabajo.",
-      404,
-    );
+    await session.withTransaction(async () => {
+      const workspaceObjectId = new Types.ObjectId(workspaceId);
+      const loanObjectId = new Types.ObjectId(loanId);
+
+      const loan = await LoanModel.findOne({
+        _id: loanObjectId,
+        workspaceId: workspaceObjectId,
+        status: "active",
+      }).session(session);
+
+      if (!loan) {
+        throw new LoanServiceError(
+          "No se encontró el préstamo activo en este espacio de trabajo.",
+          404,
+        );
+      }
+
+      if (Object.keys(updates).length > 0) {
+        loan.set(updates);
+      }
+
+      if (input.otherChargesMinor !== undefined) {
+        const nextOtherChargesMinor = input.otherChargesMinor;
+        const currentVersion = loan.currentScheduleVersion ?? 1;
+
+        const schedules = await LoanScheduleModel.find({
+          workspaceId: workspaceObjectId,
+          loanId: loanObjectId,
+          scheduleVersion: currentVersion,
+          status: { $in: ["pending", "partial"] },
+        })
+          .sort({ installmentNumber: 1 })
+          .session(session);
+
+        for (const schedule of schedules) {
+          const alreadyPaidMinor = schedule.otherChargesPaidMinor ?? 0;
+
+          if (nextOtherChargesMinor < alreadyPaidMinor) {
+            throw new LoanServiceError(
+              `Los otros cargos de la cuota ${schedule.installmentNumber} no pueden ser inferiores al importe ya pagado (${alreadyPaidMinor}).`,
+              409,
+            );
+          }
+        }
+
+        for (const schedule of schedules) {
+          schedule.otherChargesMinor = nextOtherChargesMinor;
+          await schedule.save({ session });
+        }
+
+        // Este campo requiere estar declarado también en loan.model.ts.
+        loan.set("otherChargesMinor", nextOtherChargesMinor);
+
+        await syncLoanBudgets({
+          workspaceId: workspaceObjectId,
+          loanType: loan.type,
+          session,
+        });
+      }
+
+      await loan.save({ session });
+      updatedLoan = loan;
+    });
+
+    return updatedLoan;
+  } finally {
+    await session.endSession();
   }
-
-  return loan;
 }
-
 
 export interface CancelLoanInput {
   workspaceId: string;
@@ -521,6 +598,15 @@ export async function cancelLoan(input: CancelLoanInput) {
       loan.outstandingPrincipalMinor = 0;
       await loan.save({ session });
 
+      // Recalcular los presupuestos automáticos afectados por la cancelación.
+      // Se mantiene dentro de la transacción para que la cancelación y la
+      // sincronización de presupuestos sean atómicas.
+      await syncLoanBudgets({
+        workspaceId: workspaceObjectId,
+        loanType: loan.type,
+        session,
+      });
+
       return { loan, reversals: reversalEntries };
     });
 
@@ -547,6 +633,7 @@ export async function createLoan(
     accountId,
     disbursementAccountId,
     principalMinor,
+    otherChargesMinor = 0,
     currency,
     interestRate,
     amortizationMethod,
@@ -592,6 +679,7 @@ export async function createLoan(
   }
 
   assertPositiveSafeInteger(principalMinor, "El capital");
+  assertNonNegativeSafeInteger(otherChargesMinor, "Los otros cargos por cuota");
 
   if (!/^[A-Za-z]{3}$/.test(currency)) {
     throw new LoanServiceError("El código de moneda no es válido.");
@@ -849,6 +937,27 @@ export async function createLoan(
         );
       }
 
+      // Garantizar la categoría reservada según el tipo de préstamo.
+      // Se ejecuta dentro de la transacción para mantener la operación atómica.
+      try {
+        const ensureCategory =
+          type === "payable"
+            ? ensureFinancialObligationsCategory
+            : ensureLoansReceivableCategory;
+
+        await ensureCategory({
+          workspaceId: workspaceObjectId,
+          userId: userObjectId,
+          session,
+        });
+      } catch (error) {
+        if (error instanceof Error) {
+          throw new LoanServiceError(error.message, 409);
+        }
+
+        throw error;
+      }
+
       // --------------------------------------------------------
       // Crear préstamo
       // --------------------------------------------------------
@@ -871,6 +980,7 @@ export async function createLoan(
             disbursementAccountId: disbursementAccount?._id ?? null,
             principalMinor,
             outstandingPrincipalMinor: principalMinor,
+            otherChargesMinor,
             currency: normalizedCurrency,
             interestRate,
             interestRateType: "effective_annual",
@@ -904,7 +1014,7 @@ export async function createLoan(
           dueDate: item.dueDate,
           principalMinor: item.principalMinor,
           interestMinor: item.interestMinor,
-          otherChargesMinor: item.otherChargesMinor,
+          otherChargesMinor,
           principalPaidMinor: 0,
           interestPaidMinor: 0,
           otherChargesPaidMinor: 0,
@@ -916,6 +1026,14 @@ export async function createLoan(
         schedules = await LoanScheduleModel.insertMany(scheduleDocuments, {
           session,
           ordered: true,
+        });
+
+        // Sincronizar el presupuesto automático con el cronograma recién creado.
+        // Se ejecuta dentro de la misma transacción para mantener la atomicidad.
+        await syncLoanBudgets({
+          workspaceId: workspaceObjectId,
+          loanType: type,
+          session,
         });
       }
 

@@ -16,6 +16,9 @@ vi.mock("./loan-amortization.service", () => ({
   generateFrenchAmortizationSchedule: vi.fn(),
   generateVariablePrincipalSchedule: vi.fn(),
 }));
+vi.mock("@/modules/budgets/budget-loan-sync.service", () => ({
+  syncLoanBudgets: vi.fn().mockResolvedValue(undefined),
+}));
 
 import {
   assertExistingLoanBalanceMatches,
@@ -29,6 +32,7 @@ import { TransactionModel } from "@/modules/transactions/transaction.model";
 import { LedgerEntryModel } from "@/modules/transactions/ledger-entry.model";
 import LoanScheduleModel from "./loan-schedule.model";
 import LoanPaymentModel from "./loan-payment.model";
+import { syncLoanBudgets } from "@/modules/budgets/budget-loan-sync.service";
 
 describe("assertExistingLoanBalanceMatches", () => {
   it("acepta una deuda cuando el saldo negativo coincide con el capital total", () => {
@@ -224,6 +228,7 @@ describe("cancelLoan", () => {
     vi.mocked(LedgerEntryModel.findOne).mockReturnValue(sessionQuery(null) as never);
     vi.mocked(LedgerEntryModel.create).mockResolvedValue([] as never);
     vi.mocked(LoanScheduleModel.updateMany).mockResolvedValue({ modifiedCount: 2 } as never);
+    vi.mocked(syncLoanBudgets).mockResolvedValue(undefined);
 
     return { loan, session };
   };
@@ -234,7 +239,7 @@ describe("cancelLoan", () => {
   });
 
   it("revierte los dos movimientos y cancela préstamo y cuotas pendientes", async () => {
-    const { loan } = setupSuccessfulCancellation();
+    const { loan, session } = setupSuccessfulCancellation();
 
     const result = await cancelLoan(validCancelIds);
 
@@ -253,6 +258,11 @@ describe("cancelLoan", () => {
     expect(loan.status).toBe("cancelled");
     expect(loan.outstandingPrincipalMinor).toBe(0);
     expect(loan.save).toHaveBeenCalled();
+    expect(syncLoanBudgets).toHaveBeenCalledWith({
+      workspaceId: expect.anything(),
+      loanType: "payable",
+      session,
+    });
     expect(result.loan).toBe(loan);
     expect(result.reversals).toHaveLength(2);
   });

@@ -11,14 +11,15 @@ const loanPaymentAllocationSchema = new Schema(
   {
     // installment: pago aplicado a una cuota del cronograma.
     // principal_prepayment: abono extraordinario directo a capital.
+    // other_charge: cargo extraordinario independiente del cronograma.
     allocationType: {
       type: String,
-      enum: ["installment", "principal_prepayment", "manual"],
+      enum: ["installment", "principal_prepayment", "manual", "other_charge"],
       required: true,
       default: "installment",
     },
 
-    // Obligatorio para cuotas; null para abonos extraordinarios y pagos manuales.
+    // Obligatorio para cuotas; null para asignaciones independientes.
     scheduleId: {
       type: Schema.Types.ObjectId,
       ref: "LoanSchedule",
@@ -56,19 +57,6 @@ const loanPaymentAllocationSchema = new Schema(
         validator: Number.isSafeInteger,
         message: "Los otros cargos deben ser un entero seguro.",
       },
-    },
-
-    // Categorías contables independientes por asignación.
-    interestCategoryId: {
-      type: Schema.Types.ObjectId,
-      ref: "Category",
-      default: null,
-    },
-
-    otherChargesCategoryId: {
-      type: Schema.Types.ObjectId,
-      ref: "Category",
-      default: null,
     },
   },
   {
@@ -175,50 +163,6 @@ loanPaymentSchema.pre("validate", function () {
     }
 
     if (
-      allocation.interestMinor > 0 &&
-      !allocation.interestCategoryId
-    ) {
-      this.invalidate(
-        "allocations",
-        "Debes asignar una categoría a los intereses."
-      );
-      break;
-    }
-
-    if (
-      allocation.interestMinor === 0 &&
-      allocation.interestCategoryId
-    ) {
-      this.invalidate(
-        "allocations",
-        "No puedes asignar una categoría de intereses cuando el importe es cero."
-      );
-      break;
-    }
-
-    if (
-      allocation.otherChargesMinor > 0 &&
-      !allocation.otherChargesCategoryId
-    ) {
-      this.invalidate(
-        "allocations",
-        "Debes asignar una categoría a los otros cargos."
-      );
-      break;
-    }
-
-    if (
-      allocation.otherChargesMinor === 0 &&
-      allocation.otherChargesCategoryId
-    ) {
-      this.invalidate(
-        "allocations",
-        "No puedes asignar una categoría de otros cargos cuando el importe es cero."
-      );
-      break;
-    }
-
-    if (
       allocation.allocationType === "manual" &&
       allocation.scheduleId
     ) {
@@ -230,17 +174,29 @@ loanPaymentSchema.pre("validate", function () {
     }
 
     if (
+      allocation.allocationType === "other_charge" &&
+      (allocation.scheduleId ||
+        allocation.principalMinor !== 0 ||
+        allocation.interestMinor !== 0 ||
+        allocation.otherChargesMinor <= 0)
+    ) {
+      this.invalidate(
+        "allocations",
+        "Un cargo extraordinario debe registrarse sin cuota y contener únicamente un importe de otros cargos."
+      );
+      break;
+    }
+
+    if (
       allocation.allocationType === "principal_prepayment" &&
       (allocation.scheduleId ||
         allocation.principalMinor <= 0 ||
         allocation.interestMinor !== 0 ||
-        allocation.otherChargesMinor !== 0 ||
-        allocation.interestCategoryId ||
-        allocation.otherChargesCategoryId)
+        allocation.otherChargesMinor !== 0)
     ) {
       this.invalidate(
         "allocations",
-        "Un abono extraordinario debe aplicarse únicamente a capital, sin categorías ni vínculo a una cuota."
+        "Un abono extraordinario debe aplicarse únicamente a capital, sin vínculo a una cuota."
       );
       break;
     }

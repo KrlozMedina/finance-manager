@@ -5,6 +5,10 @@ vi.mock("@/lib/mongodb/connection", () => ({
   connectDB: vi.fn(),
 }));
 
+vi.mock("@/modules/budgets/budget-loan-sync.service", () => ({
+  syncLoanBudgets: recoveryMocks.syncLoanBudgets,
+}));
+
 vi.mock("@/modules/accounts/account.model", () => ({
   AccountModel: {
     findOne: recoveryMocks.accountFindOne,
@@ -28,6 +32,7 @@ const recoveryMocks = vi.hoisted(() => ({
   scheduleUpdateMany: vi.fn(),
   scheduleInsertMany: vi.fn(),
   ledgerInsertMany: vi.fn(),
+  syncLoanBudgets: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/modules/transactions/transaction.model", () => ({
@@ -84,8 +89,6 @@ const IDS = {
   loanId: "64b000000000000000000003",
   paymentAccountId: "64b000000000000000000004",
   scheduleId: "64b000000000000000000005",
-  interestCategoryId: "64b000000000000000000006",
-  chargesCategoryId: "64b000000000000000000007",
 };
 
 const baseInput: RegisterLoanPaymentInput = {
@@ -98,7 +101,6 @@ const baseInput: RegisterLoanPaymentInput = {
       principalMinor: 80_000,
       interestMinor: 10_000,
       otherChargesMinor: 0,
-      interestCategoryId: IDS.interestCategoryId,
     },
   ],
 };
@@ -210,90 +212,6 @@ describe("registerLoanPayment - validaciones iniciales", () => {
     expect(connectDB).not.toHaveBeenCalled();
   });
 
-  it("requiere categoría cuando hay intereses", async () => {
-    await expect(
-      registerLoanPayment({
-        ...baseInput,
-        allocations: [
-          {
-            ...baseInput.allocations[0],
-            interestCategoryId: null,
-          },
-        ],
-      }),
-    ).rejects.toThrow("Debes asignar una categoría a los intereses.");
-
-    expect(connectDB).not.toHaveBeenCalled();
-  });
-
-  it("no permite categoría de intereses si el importe es cero", async () => {
-    await expect(
-      registerLoanPayment({
-        ...baseInput,
-        allocations: [
-          {
-            ...baseInput.allocations[0],
-            interestMinor: 0,
-          },
-        ],
-      }),
-    ).rejects.toThrow(
-      "No puedes asignar una categoría a intereses con importe cero.",
-    );
-
-    expect(connectDB).not.toHaveBeenCalled();
-  });
-
-  it("requiere categoría cuando hay otros cargos", async () => {
-    await expect(
-      registerLoanPayment({
-        ...baseInput,
-        allocations: [
-          {
-            ...baseInput.allocations[0],
-            otherChargesMinor: 500,
-          },
-        ],
-      }),
-    ).rejects.toThrow("Debes asignar una categoría a los otros cargos.");
-
-    expect(connectDB).not.toHaveBeenCalled();
-  });
-
-  it("no permite categoría de cargos si el importe es cero", async () => {
-    await expect(
-      registerLoanPayment({
-        ...baseInput,
-        allocations: [
-          {
-            ...baseInput.allocations[0],
-            otherChargesCategoryId: IDS.chargesCategoryId,
-          },
-        ],
-      }),
-    ).rejects.toThrow(
-      "No puedes asignar una categoría a cargos con importe cero.",
-    );
-
-    expect(connectDB).not.toHaveBeenCalled();
-  });
-
-  it("rechaza identificadores de categoría inválidos", async () => {
-    await expect(
-      registerLoanPayment({
-        ...baseInput,
-        allocations: [
-          {
-            ...baseInput.allocations[0],
-            interestCategoryId: "invalid",
-          },
-        ],
-      }),
-    ).rejects.toThrow("Categoría de intereses no es un identificador válido.");
-
-    expect(connectDB).not.toHaveBeenCalled();
-  });
-
   it("requiere scheduleId para una asignación de cuota", async () => {
     await expect(
       registerLoanPayment({
@@ -350,12 +268,11 @@ describe("registerLoanPayment - validaciones iniciales", () => {
             principalMinor: 50_000,
             interestMinor: 1,
             otherChargesMinor: 0,
-            interestCategoryId: IDS.interestCategoryId,
-          },
+                },
         ],
       }),
     ).rejects.toThrow(
-      "Un abono extraordinario debe aplicarse únicamente a capital, sin cuota ni categorías asociadas.",
+      "Un abono extraordinario debe aplicarse únicamente a capital, sin cuota, intereses ni otros cargos.",
     );
 
     expect(connectDB).not.toHaveBeenCalled();
@@ -371,12 +288,11 @@ describe("registerLoanPayment - validaciones iniciales", () => {
             principalMinor: 0,
             interestMinor: 100,
             otherChargesMinor: 0,
-            interestCategoryId: IDS.interestCategoryId,
-          },
+                },
         ],
       }),
     ).rejects.toThrow(
-      "Un abono extraordinario debe aplicarse únicamente a capital, sin cuota ni categorías asociadas.",
+      "Un abono extraordinario debe aplicarse únicamente a capital, sin cuota, intereses ni otros cargos.",
     );
 
     expect(connectDB).not.toHaveBeenCalled();
@@ -663,10 +579,6 @@ describe("registerLoanPayment - recálculo por abono extraordinario", () => {
       matchedCount: 1,
       modifiedCount: 1,
     });
-    recoveryMocks.categoryFind.mockReturnValue({
-      select: vi.fn().mockReturnThis(),
-      session: vi.fn().mockResolvedValue([]),
-    });
     // getFinancialObligationsCategory consulta primero por key y luego
     // por nombre antes de crear la categoría predeterminada.
     recoveryMocks.categoryFindOne.mockReturnValue(makeQuery(null));
@@ -750,6 +662,11 @@ describe("registerLoanPayment - recálculo por abono extraordinario", () => {
     ).toBe(9_000);
     expect(loan.currentScheduleVersion).toBe(2);
     expect(loan.outstandingPrincipalMinor).toBe(6_000);
+    expect(recoveryMocks.syncLoanBudgets).toHaveBeenCalledWith({
+      workspaceId: expect.any(mongoose.Types.ObjectId),
+      loanType: "payable",
+      session,
+    });
   });
 
   it("cancela las cuotas futuras cuando el abono liquida todo el capital", async () => {
@@ -775,6 +692,11 @@ describe("registerLoanPayment - recálculo por abono extraordinario", () => {
     expect(loan.currentScheduleVersion).toBe(2);
     expect(loan.outstandingPrincipalMinor).toBe(0);
     expect(loan.status).toBe("paid");
+    expect(recoveryMocks.syncLoanBudgets).toHaveBeenCalledWith({
+      workspaceId: expect.any(mongoose.Types.ObjectId),
+      loanType: "payable",
+      session,
+    });
   });
 
   it("rechaza el abono si existe una cuota parcial y no crea la transacción", async () => {
@@ -888,10 +810,6 @@ describe("registerLoanPayment - categoría Obligaciones financieras", () => {
     recoveryMocks.categoryFindOne
       .mockReturnValueOnce(makeQuery(null))
       .mockReturnValueOnce(makeQuery(null));
-    recoveryMocks.categoryFind.mockReturnValue({
-      select: vi.fn().mockReturnThis(),
-      session: vi.fn().mockResolvedValue([]),
-    });
     recoveryMocks.categoryCreate.mockImplementation(async (documents) =>
       documents.map((document: Record<string, unknown>) => ({
         ...document,
@@ -938,6 +856,11 @@ describe("registerLoanPayment - categoría Obligaciones financieras", () => {
       type: "loan_repayment",
       amountMinor: 1_000,
       categoryId: expect.any(mongoose.Types.ObjectId),
+    });
+    expect(recoveryMocks.syncLoanBudgets).toHaveBeenCalledWith({
+      workspaceId: expect.any(mongoose.Types.ObjectId),
+      loanType: "payable",
+      session,
     });
   });
 

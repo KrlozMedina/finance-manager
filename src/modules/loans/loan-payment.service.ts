@@ -12,14 +12,22 @@ import LoanScheduleModel, {
   type LoanScheduleDocument,
 } from "./loan-schedule.model";
 import LoanPaymentModel from "./loan-payment.model";
-import { CategoryModel } from "@/modules/categories/category.model";
+import {
+  ensureFinancialObligationsCategory,
+  ensureLoansReceivableCategory,
+} from "@/modules/categories/category.defaults";
 import { LoanPaymentServiceError } from "./loan-payment.errors";
 import {
   generateFrenchAmortizationSchedule,
   generateVariablePrincipalSchedule,
 } from "./loan-amortization.service";
+import { syncLoanBudgets } from "@/modules/budgets/budget-loan-sync.service";
 
-type AllocationType = "installment" | "principal_prepayment" | "manual";
+type AllocationType =
+  | "installment"
+  | "principal_prepayment"
+  | "manual"
+  | "other_charge";
 
 export interface LoanPaymentAllocationInput {
   allocationType: AllocationType;
@@ -27,8 +35,6 @@ export interface LoanPaymentAllocationInput {
   principalMinor: number;
   interestMinor: number;
   otherChargesMinor: number;
-  interestCategoryId?: string | null;
-  otherChargesCategoryId?: string | null;
 }
 
 export interface RegisterLoanPaymentInput {
@@ -48,97 +54,6 @@ const CASH_ACCOUNT_TYPES = [
   "cash",
   "digital_wallet",
 ] as const;
-
-const FINANCIAL_OBLIGATIONS_CATEGORY_KEY = "financial_obligations";
-const FINANCIAL_OBLIGATIONS_CATEGORY_NAME = "Obligaciones financieras";
-
-/**
- * Obtiene o crea la categoría predeterminada para registrar el importe total
- * de los pagos de préstamos por pagar. Debe ejecutarse dentro de la sesión
- * MongoDB del pago para mantener la atomicidad de la operación.
- */
-async function getFinancialObligationsCategory(args: {
-  workspaceId: Types.ObjectId;
-  userId: Types.ObjectId;
-  session: mongoose.ClientSession;
-}) {
-  const { workspaceId, userId, session } = args;
-
-  let category = await CategoryModel.findOne({
-    workspaceId,
-    key: FINANCIAL_OBLIGATIONS_CATEGORY_KEY,
-  }).session(session);
-
-  if (category) {
-    if (category.type !== "expense" || category.parentId !== null) {
-      throw new LoanPaymentServiceError(
-        "La categoría predeterminada «Obligaciones financieras» tiene una configuración incompatible.",
-        "PAYMENT_CONFLICT",
-        409,
-      );
-    }
-
-    if (category.status !== "active") {
-      throw new LoanPaymentServiceError(
-        "La categoría «Obligaciones financieras» está archivada. Actívala antes de registrar pagos.",
-        "PAYMENT_CONFLICT",
-        409,
-      );
-    }
-
-    return category;
-  }
-
-  // Compatibilidad con una categoría creada manualmente antes de introducir
-  // la clave interna. Solo se reutiliza si es una categoría raíz de gastos.
-  category = await CategoryModel.findOne({
-    workspaceId,
-    type: "expense",
-    parentId: null,
-    name: { $regex: /^Obligaciones financieras$/i },
-  }).session(session);
-
-  if (category) {
-    if (category.status !== "active") {
-      throw new LoanPaymentServiceError(
-        "La categoría «Obligaciones financieras» existente está archivada. Actívala antes de registrar pagos.",
-        "PAYMENT_CONFLICT",
-        409,
-      );
-    }
-
-    if (category.key && category.key !== FINANCIAL_OBLIGATIONS_CATEGORY_KEY) {
-      throw new LoanPaymentServiceError(
-        "Ya existe una categoría «Obligaciones financieras» con una clave incompatible.",
-        "PAYMENT_CONFLICT",
-        409,
-      );
-    }
-
-    category.key = FINANCIAL_OBLIGATIONS_CATEGORY_KEY;
-    await category.save({ session });
-    return category;
-  }
-
-  const [createdCategory] = await CategoryModel.create(
-    [
-      {
-        workspaceId,
-        key: FINANCIAL_OBLIGATIONS_CATEGORY_KEY,
-        name: FINANCIAL_OBLIGATIONS_CATEGORY_NAME,
-        type: "expense",
-        parentId: null,
-        icon: "landmark",
-        color: "#64748b",
-        status: "active",
-        createdBy: userId,
-      },
-    ],
-    { session },
-  );
-
-  return createdCategory;
-}
 
 /**
  * Los pagos manuales solo corresponden a préstamos sin cronograma persistido.
@@ -407,8 +322,6 @@ function normalizeAllocations(
     principalMinor: number;
     interestMinor: number;
     otherChargesMinor: number;
-    interestCategoryId?: string | Types.ObjectId | null;
-    otherChargesCategoryId?: string | Types.ObjectId | null;
   }>,
 ) {
   return allocations
@@ -418,9 +331,6 @@ function normalizeAllocations(
       principalMinor: allocation.principalMinor,
       interestMinor: allocation.interestMinor,
       otherChargesMinor: allocation.otherChargesMinor,
-      interestCategoryId: allocation.interestCategoryId?.toString() ?? null,
-      otherChargesCategoryId:
-        allocation.otherChargesCategoryId?.toString() ?? null,
     }))
     .sort((a, b) =>
       `${a.allocationType}:${a.scheduleId ?? ""}`.localeCompare(
@@ -542,49 +452,6 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
     totalPaymentMinor += allocationTotal;
     totalPrincipalMinor += allocation.principalMinor;
 
-    const hasInterestCategory = Boolean(allocation.interestCategoryId);
-    const hasChargesCategory = Boolean(allocation.otherChargesCategoryId);
-
-    if (allocation.interestMinor > 0 && !hasInterestCategory) {
-      throw new LoanPaymentServiceError(
-        "Debes asignar una categoría a los intereses.",
-        "VALIDATION_ERROR",
-        400,
-      );
-    }
-
-    if (allocation.interestMinor === 0 && hasInterestCategory) {
-      throw new LoanPaymentServiceError(
-        "No puedes asignar una categoría a intereses con importe cero.",
-        "VALIDATION_ERROR",
-        400,
-      );
-    }
-
-    if (allocation.otherChargesMinor > 0 && !hasChargesCategory) {
-      throw new LoanPaymentServiceError(
-        "Debes asignar una categoría a los otros cargos.",
-        "VALIDATION_ERROR",
-        400,
-      );
-    }
-
-    if (allocation.otherChargesMinor === 0 && hasChargesCategory) {
-      throw new LoanPaymentServiceError(
-        "No puedes asignar una categoría a cargos con importe cero.",
-        "VALIDATION_ERROR",
-        400,
-      );
-    }
-
-    if (hasInterestCategory) {
-      assertObjectId(allocation.interestCategoryId!, "Categoría de intereses");
-    }
-
-    if (hasChargesCategory) {
-      assertObjectId(allocation.otherChargesCategoryId!, "Categoría de cargos");
-    }
-
     if (allocation.allocationType === "installment") {
       if (!allocation.scheduleId) {
         throw new LoanPaymentServiceError(
@@ -610,12 +477,10 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
         allocation.scheduleId ||
         allocation.principalMinor <= 0 ||
         allocation.interestMinor !== 0 ||
-        allocation.otherChargesMinor !== 0 ||
-        hasInterestCategory ||
-        hasChargesCategory
+        allocation.otherChargesMinor !== 0
       ) {
         throw new LoanPaymentServiceError(
-          "Un abono extraordinario debe aplicarse únicamente a capital, sin cuota ni categorías asociadas.",
+          "Un abono extraordinario debe aplicarse únicamente a capital, sin cuota, intereses ni otros cargos.",
           "VALIDATION_ERROR",
           400,
         );
@@ -624,6 +489,19 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
       if (allocation.scheduleId) {
         throw new LoanPaymentServiceError(
           "Un pago manual no puede estar vinculado a una cuota.",
+          "VALIDATION_ERROR",
+          400,
+        );
+      }
+    } else if (allocation.allocationType === "other_charge") {
+      if (
+        allocation.scheduleId ||
+        allocation.principalMinor !== 0 ||
+        allocation.interestMinor !== 0 ||
+        allocation.otherChargesMinor <= 0
+      ) {
+        throw new LoanPaymentServiceError(
+          "Un cargo extraordinario debe registrarse sin cuota y contener únicamente un importe de otros cargos.",
           "VALIDATION_ERROR",
           400,
         );
@@ -776,16 +654,33 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
         );
       }
 
-      // La categoría general se utiliza solo para préstamos por pagar.
-      // Se obtiene dentro de la misma transacción que registra el pago.
-      const financialObligationsCategory =
-        loan.type === "payable"
-          ? await getFinancialObligationsCategory({
-              workspaceId: workspaceObjectId,
-              userId: userObjectId,
-              session,
-            })
-          : null;
+      // Garantizar la categoría reservada según el tipo de préstamo.
+      // La categoría se obtiene dentro de la misma transacción que registra el pago.
+      let loanCategory = null;
+
+      try {
+        const ensureCategory =
+          loan.type === "payable"
+            ? ensureFinancialObligationsCategory
+            : ensureLoansReceivableCategory;
+
+        loanCategory = await ensureCategory({
+          workspaceId: workspaceObjectId,
+          userId: userObjectId,
+          session,
+        });
+      } catch (error) {
+        // Traducir el error genérico del helper al error de dominio de pagos.
+        if (error instanceof Error) {
+          throw new LoanPaymentServiceError(
+            error.message,
+            "PAYMENT_CONFLICT",
+            409,
+          );
+        }
+
+        throw error;
+      }
 
       // --------------------------------------------------------
       // Impedir pagos manuales si existe un cronograma persistido
@@ -804,45 +699,6 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
           .session(session);
 
         assertManualAllocationAllowed(Boolean(existingSchedule));
-      }
-
-      // --------------------------------------------------------
-      // Validar categorías contables
-      // --------------------------------------------------------
-
-      const expectedCategoryType =
-        loan.type === "payable" ? "expense" : "income";
-
-      const categoryIds = [
-        ...new Set(
-          allocations
-            .flatMap((allocation) => [
-              allocation.interestCategoryId,
-              allocation.otherChargesCategoryId,
-            ])
-            .filter((id): id is string => Boolean(id)),
-        ),
-      ];
-
-      const categories = categoryIds.length
-        ? await CategoryModel.find({
-            _id: {
-              $in: categoryIds.map((id) => new Types.ObjectId(id)),
-            },
-            workspaceId: workspaceObjectId,
-            type: expectedCategoryType,
-            status: "active",
-          })
-            .select("_id")
-            .session(session)
-        : [];
-
-      if (categories.length !== categoryIds.length) {
-        throw new LoanPaymentServiceError(
-          "Una o más categorías no existen, no están activas o no corresponden al tipo de movimiento del préstamo.",
-          "VALIDATION_ERROR",
-          400,
-        );
       }
 
       if (totalPrincipalMinor > loan.outstandingPrincipalMinor) {
@@ -884,8 +740,6 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
         principalMinor: number;
         interestMinor: number;
         otherChargesMinor: number;
-        interestCategoryId: Types.ObjectId | null;
-        otherChargesCategoryId: Types.ObjectId | null;
       }> = [];
 
       for (const allocation of allocations) {
@@ -896,8 +750,18 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
             principalMinor: allocation.principalMinor,
             interestMinor: 0,
             otherChargesMinor: 0,
-            interestCategoryId: null,
-            otherChargesCategoryId: null,
+          });
+
+          continue;
+        }
+
+        if (allocation.allocationType === "other_charge") {
+          validatedAllocations.push({
+            allocationType: "other_charge" as const,
+            scheduleId: null,
+            principalMinor: 0,
+            interestMinor: 0,
+            otherChargesMinor: allocation.otherChargesMinor,
           });
 
           continue;
@@ -918,12 +782,6 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
             principalMinor: allocation.principalMinor,
             interestMinor: allocation.interestMinor,
             otherChargesMinor: allocation.otherChargesMinor,
-            interestCategoryId: allocation.interestCategoryId
-              ? new Types.ObjectId(allocation.interestCategoryId)
-              : null,
-            otherChargesCategoryId: allocation.otherChargesCategoryId
-              ? new Types.ObjectId(allocation.otherChargesCategoryId)
-              : null,
           });
 
           continue;
@@ -971,12 +829,6 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
           principalMinor: allocation.principalMinor,
           interestMinor: allocation.interestMinor,
           otherChargesMinor: allocation.otherChargesMinor,
-          interestCategoryId: allocation.interestCategoryId
-            ? new Types.ObjectId(allocation.interestCategoryId)
-            : null,
-          otherChargesCategoryId: allocation.otherChargesCategoryId
-            ? new Types.ObjectId(allocation.otherChargesCategoryId)
-            : null,
         });
 
         // Actualizar importes pagados de la cuota.
@@ -1032,6 +884,14 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
 
       await loan.save({ session });
 
+      // Sincronizar presupuestos con las cuotas y el saldo actualizados.
+      // Se ejecuta dentro de la misma transacción para mantener la atomicidad.
+      await syncLoanBudgets({
+        workspaceId: workspaceObjectId,
+        loanType: loan.type,
+        session,
+      });
+
       // --------------------------------------------------------
       // Crear transacción financiera
       // --------------------------------------------------------
@@ -1040,23 +900,20 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
         loan.type === "payable" ? "loan_repayment" : "debt_payment";
 
       const accountingEntries: Array<{
-        categoryId: Types.ObjectId;
         type: "income" | "expense";
         amountMinor: number;
         concept: "interest" | "other_charges";
         scheduleId: Types.ObjectId | null;
       }> = validatedAllocations.flatMap((allocation) => {
         const entries: Array<{
-          categoryId: Types.ObjectId;
           type: "income" | "expense";
           amountMinor: number;
           concept: "interest" | "other_charges";
           scheduleId: Types.ObjectId | null;
         }> = [];
 
-        if (allocation.interestMinor > 0 && allocation.interestCategoryId) {
+        if (allocation.interestMinor > 0) {
           entries.push({
-            categoryId: allocation.interestCategoryId,
             type: loan.type === "payable" ? "expense" : "income",
             amountMinor: allocation.interestMinor,
             concept: "interest",
@@ -1064,12 +921,8 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
           });
         }
 
-        if (
-          allocation.otherChargesMinor > 0 &&
-          allocation.otherChargesCategoryId
-        ) {
+        if (allocation.otherChargesMinor > 0) {
           entries.push({
-            categoryId: allocation.otherChargesCategoryId,
             type: loan.type === "payable" ? "expense" : "income",
             amountMinor: allocation.otherChargesMinor,
             concept: "other_charges",
@@ -1094,7 +947,7 @@ export async function registerLoanPayment(input: RegisterLoanPaymentInput) {
             date: paymentDate,
             amountMinor: totalPaymentMinor,
             currency: loan.currency,
-            categoryId: financialObligationsCategory?._id ?? null,
+            categoryId: loanCategory?._id ?? null,
             accountingEntries,
             status: "confirmed",
             idempotencyKey: idempotencyKey?.trim() || null,

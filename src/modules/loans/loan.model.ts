@@ -95,6 +95,19 @@ const loanSchema = new Schema(
       },
     },
 
+    // Otros cargos contractuales aplicables a cada cuota del préstamo.
+    // No incluye cargos extraordinarios registrados al realizar un pago.
+    otherChargesMinor: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isSafeInteger,
+        message: "Los otros cargos por cuota deben ser un entero seguro.",
+      },
+    },
+
     // Campo de compatibilidad/proyección. El saldo contable definitivo
     // debe obtenerse del Ledger, no modificarse independientemente.
     outstandingPrincipalMinor: {
