@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0-beta.5](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.4...finance-manager-v0.3.0-beta.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **accounts:** initialize database connection before queries ([986fdf2](https://github.com/KrlozMedina/finance-manager/commit/986fdf2413b1b015846ecf3ae83906c379c43f0d))
+
 ## [0.3.0-beta.4](https://github.com/KrlozMedina/finance-manager/compare/finance-manager-v0.3.0-beta.3...finance-manager-v0.3.0-beta.4) (2026-12-16)
 
 
